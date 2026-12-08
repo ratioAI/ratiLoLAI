@@ -85,6 +85,19 @@ Tools like Blitz, Porofessor or op.gg are great – but they are full of ads. ra
   </tr>
 </table>
 
+<table>
+  <tr>
+    <td colspan="2" align="center"><img src="docs/screenshots/recap.png" alt="Month recap page" width="700" /></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/recap-story.png" alt="Month recap story: your title of the month" /></td>
+    <td><img src="docs/screenshots/recap-receipt.png" alt="Month recap story: the month as a receipt" /></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub>Month recap: the page, and the story you scroll – your title of the month and the month as a receipt. In the app a clip of yours plays behind every slide; the web demo has none.</sub></td>
+  </tr>
+</table>
+
 > Screenshots are taken from the web demo, which runs on **synthetic** statistics. The desktop app only shows data it crawled itself.
 
 ### A note on ARAM: Mayhem
@@ -153,7 +166,7 @@ flowchart LR
     DD[Data Dragon cache]
   end
   subgraph Renderer["Renderer (React 19 + Tailwind 4)"]
-    UI[Tier list · Builds · Live · Games · Profile · Settings]
+    UI[Tier list · Builds · Live · Games · Recap · Clips · Profile · Settings]
   end
   RL -->|HTTPS| Riot[(Riot API)]
   LCU -->|127.0.0.1| Client[League Client]
@@ -180,7 +193,8 @@ src/
 ├─ preload/           contextBridge – exposes a typed `window.rc` API
 ├─ renderer/          React UI (also builds as a standalone web demo)
 └─ shared/            types, tier/build analysis, static-data parsing, the universe catalogue
-                      and flight path (pure & tested)
+                      and flight path, the month recap, highlight scores and cuts, stats files
+                      (pure & tested)
 native/audio/         ratio-audio.exe (Rust): the PC's sound (all but ratioAI, or the game only) through WASAPI process loopback
 test/                 Vitest unit + integration tests (crawler against a fake Riot API)
 ```
@@ -201,7 +215,7 @@ PC sound but ratioAI ─WASAPI process loopback─▶ ratio-audio.exe ─named p
 - **Hardware encoders only** (tested once, best first: AV1 → HEVC → H.264 on NVIDIA, AMD or Intel). Without one the recorder stays off – there is no x264 fallback, because software encoding next to a game costs frames.
 - **Nothing blocks the game.** FFmpeg and the sound helper run at below-normal priority; the capture hands out frames from a pool of two, so when the encoder cannot keep up frames are dropped in the recording, never in the game. Clips are stream copies of finished segments. The recorder has no timer of its own: automatic clips, the ring and the status hang on the live poll that already runs every two seconds.
 - **Automatic clips** come from the Live Client Data event feed (`Multikill`, `FirstBlood`, `Ace`, `ChampionKill`, `GameEnd`): each kind has a lead-in and lead-out, overlapping moments become one clip, and when the app starts in the middle of a game nothing is made up for the past.
-- **Storage** has a limit (30 GB by default). The cleanup deletes leftovers of replay recordings first, then whole-game recordings older than a week that were not marked *keep* – never clips or favorites – and shows what it would delete before it does.
+- **Storage** has a limit (30 GB by default). The cleanup deletes leftovers of replay recordings first, then whole-game recordings from before 1.4 that are older than a week and were not marked *keep* – never clips or favorites – and shows what it would delete before it does. Whole games are recorded by the standalone recorder °rec since 1.4.
 
 #### Frame rate cost and file sizes
 
@@ -233,10 +247,10 @@ File sizes are estimated from typical League bitrates (the settings page shows t
 
 ```bash
 npm run dev         # Electron + Vite with hot reload
-npm test            # Vitest (523 tests)
+npm test            # Vitest (539 tests)
 npm run typecheck   # strict TypeScript for main + renderer
 npm run build:web   # standalone web demo in ./dist-web (synthetic data)
-npm run screenshots # README screenshots of the 1.2 and 1.3 features from the built web demo (needs internet)
+npm run screenshots # README screenshots from the built web demo (needs internet; `-- recap` for some only)
 npm run build:audio # Clips: builds native/audio (Rust) into resources/bin/ratio-audio.exe – Windows only
 ```
 
@@ -262,6 +276,8 @@ ratioAI is built to stay inside Riot's rules for third-party products – the [G
 **Grey areas** you should know about: reading the screen at all (Riot prefers its supported APIs for game data), the health-relic and inhibitor timers on the minimap, the ranks, win rates and encounter badges on the loading screen, and the optional auto-accept of the ready check. They use only what the game or the client shows you, but Riot has not ruled on them for ratioAI.
 
 The 1.2 features add nothing to that list: encounters and achievements are worked out from your own game database. **Discord posts only go to the webhook URL you enter yourself** (stored encrypted, never shown again), nothing is sent anywhere else, and players who aren't you or your premades appear only as their champion unless you switch that off.
+
+The 1.4 and 1.5 features add nothing either: the month recap is worked out from your own game database and your own clips and names only you and your premades, its receipt is copied to your clipboard and its video goes only to your own webhook and only when you share it. A shared stats file holds aggregated statistics of anonymous high-elo matches and match ids, no player names, and you pass it on yourself.
 
 **Clips (1.3) record only through operating system interfaces.** The picture comes from Windows Graphics Capture (or Desktop Duplication/DXGI as a fallback), the sound from WASAPI process loopback. There is **no hook and no injection into the game process** (so nothing like OBS's "Game Capture"), no memory is read, and the helper never even opens the game process – it finds the window by its title and gives Windows the process id. Only the League window is captured, never the whole desktop. The sound is by default **everything your PC plays except ratioAI** – the game, Discord voice, music – so a clip sounds like the moment did; in Settings › Clips it can be limited to the game process alone. Your own voice is only in a clip with the microphone switched on (off by default). Keep in mind that a shared clip then carries your friends' voices too. Game events for automatic clips come from the Live Client Data API (127.0.0.1:2999) and the client (LCU), nothing else. Clips never leave your PC unless you share them.
 
