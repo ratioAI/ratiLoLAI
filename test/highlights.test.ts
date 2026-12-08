@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildHighlightProject,
+  jumpCut,
+  cutSeconds,
   ffmpegLoudnessArgs,
   loudnessBaseline,
   monthOf,
@@ -18,7 +19,6 @@ import {
   type RecordingFeed,
   type ReelClip
 } from '../src/shared/highlights'
-import { normalizeProject, projectDuration } from '../src/shared/editProject'
 import type { FeedEvent } from '../src/shared/recorder'
 
 /** You (ORDER) against five enemies; the feed names players by Riot ID. */
@@ -126,6 +126,42 @@ describe('scoring a clip', () => {
     // from 6 s before the first kill to 2.5 s (+1 for the ace) after the last
     expect(score.core).toEqual({ in: 2, out: 25.5 })
     expect(score.reasons[0]).toBe('5 kills')
+    // for the cutter: when the kills fell, the mood, and the jump cut within an S clip's 15 seconds
+    expect(score.moments.kills).toEqual([8, 11, 14, 18, 22])
+    expect(score.mood).toBe('penta')
+    expect(score.cuts[score.cuts.length - 1].out).toBe(24.5)
+    expect(cutSeconds(score)).toBeLessThanOrEqual(15)
+  })
+
+  it('a jump cut keeps the seconds around each kill and drops the dead time between them', () => {
+    const core = { in: 0, out: 30 }
+    // two kills far apart: two stretches; the first with its lead, the last with the reaction
+    expect(jumpCut({ duration: 30, beats: [8, 20], core, peak: 20, budget: 15 })).toEqual([
+      { in: 3.6, out: 9.1 },
+      { in: 17.6, out: 22.5 }
+    ])
+    // kills close together are one stretch: a cut that removes a second only stutters
+    expect(jumpCut({ duration: 30, beats: [8, 10, 12.5], core, peak: 12.5, budget: 15 })).toEqual([{ in: 3.6, out: 15 }])
+    // too long for the budget: the lead goes first, then the earliest kills
+    expect(jumpCut({ duration: 30, beats: [5, 12, 19, 26], core, peak: 26, budget: 9 })).toEqual([
+      { in: 16.6, out: 20.1 },
+      { in: 23.6, out: 28.5 }
+    ])
+    // friends still shouting after the last kill: the reaction stays in
+    const loud: AudioStats = { envelope: Array.from({ length: 30 }, (_, i) => (i >= 20 && i <= 24 ? -10 : -32)), median: -32, peak: -10, peakAt: 22.5 }
+    expect(jumpCut({ duration: 30, beats: [20], core, peak: 20, budget: 15, audio: loud })[0].out).toBe(25)
+    // no known kills: one short stretch that ends soon after the moment
+    expect(jumpCut({ duration: 30, beats: [], core: { in: 3, out: 28 }, peak: 25, budget: 15 })).toEqual([{ in: 19.24, out: 27.24 }])
+    expect(jumpCut({ duration: 30, beats: [], core: { in: 15, out: 30 }, peak: null, budget: 6 })).toEqual([{ in: 24, out: 30 }])
+  })
+
+  it('a death that was nothing but a death is a fail: the walk into it and the moment', () => {
+    const score = scoreHighlight(candidate({ kind: 'auto:death', feed: feed([kill(615, 'E1#EUW', 'Me#EUW')]) }))
+    expect(score.mood).toBe('fail')
+    expect(score.cuts).toEqual([{ in: 11.4, out: 15.25 }])
+    // a kill and then your own death right after it is a trade
+    const traded = scoreHighlight(candidate({ feed: feed([kill(612, 'Me', 'E1#EUW'), kill(614, 'E2#EUW', 'Me#EUW')]) }))
+    expect(traded.mood).toBe('traded')
   })
 
   it('a triple won on low health and survived is a clutch', () => {
@@ -252,7 +288,11 @@ function reel(id: number, score: number, patch: Partial<ReelClip> = {}, core = {
     reasons: [],
     parts: { action: 0.5, stakes: null, clutch: null, hype: null, intent: 0 },
     core,
-    peak: core.out - 3
+    peak: core.out - 3,
+    moments: { kills: [], assists: [], deaths: [] },
+    mood: 'clip',
+    health: null,
+    cuts: [core]
   }
   return {
     score: highlight,
@@ -283,10 +323,30 @@ describe('picking the clips', () => {
   })
 
   it('stops at the length of the video', () => {
-    const clips = Array.from({ length: 6 }, (_, i) => reel(i + 1, 80 - i, {}, { in: 0, out: 30 }))
+    const clips = Array.from({ length: 6 }, (_, i) => reel(i + 1, 80 - i, {}, { in: 0, out: 20 }))
     const picked = pickHighlights(clips, REEL_GAME)
     expect(picked).toHaveLength(2)
     expect(reelSeconds(picked)).toBeLessThanOrEqual(REEL_GAME.maxSeconds)
+  })
+
+  it('lets a fail join the good clips for a laugh: the loudest one, where it happened', () => {
+    const fail = (id: number, hype: number): ReelClip => {
+      const clip = reel(id, 15)
+      clip.score = { ...clip.score, mood: 'fail', parts: { ...clip.score.parts, hype } }
+      return clip
+    }
+    const picked = pickHighlights([reel(1, 80), fail(2, 0.2), fail(3, 0.9), reel(4, 70)], REEL_GAME)
+    expect(picked.map((clip) => clip.score.clipId)).toEqual([1, 3, 4])
+    // not without a video around it
+    expect(pickHighlights([reel(1, 80), fail(2, 0.9)], REEL_GAME).map((clip) => clip.score.clipId)).toEqual([1])
+    // a recap puts its fails in the middle: never the opener, never the finale
+    const month = pickHighlights(
+      [reel(1, 95, { gameId: 1 }), reel(2, 90, { gameId: 2 }), reel(3, 85, { gameId: 3 }), { ...fail(4, 0.5), gameId: 4 }, { ...fail(5, 0.8), gameId: 5 }],
+      REEL_MONTH
+    ).map((clip) => clip.score.clipId)
+    expect(month).toHaveLength(5)
+    expect(month[0]).toBe(2)
+    expect(month[month.length - 1]).toBe(1)
   })
 
   it('keeps the best clip even when it is weak, but not a dull one', () => {
@@ -310,37 +370,6 @@ describe('picking the clips', () => {
     expect(ids[0]).toBe(2)
     expect(ids[ids.length - 1]).toBe(1)
     expect(new Set(ids)).toEqual(new Set([1, 2, 4, 5]))
-  })
-})
-
-describe('the video', () => {
-  it('cores in a row with fades, a title, a label per clip and slow motion on the best S-tier moment', () => {
-    const picked = [reel(1, 62, {}, { in: 4, out: 16 }), reel(2, 92, {}, { in: 2, out: 24 })]
-    const project = buildHighlightProject(picked, 'game', { title: 'JINX · 14/3/9 · VICTORY', subtitle: 'ARAM: Mayhem · 21 Nov 2026' })!
-    expect(normalizeProject(project)).toEqual(project)
-    // the best clip is split around its peak (21 s): 2–19.8 at full speed, 19.8–21.6 at half, 21.6–24
-    expect(project.clips).toEqual([
-      { clipId: 1, in: 4, out: 16, speed: 1 },
-      { clipId: 2, in: 2, out: 19.8, speed: 1 },
-      { clipId: 2, in: 19.8, out: 21.6, speed: 0.5 },
-      { clipId: 2, in: 21.6, out: 24, speed: 1 }
-    ])
-    expect(project.transitions).toEqual(['fade', 'cut', 'cut'])
-    expect(project.texts.map((text) => text.text)).toEqual(['JINX · 14/3/9 · VICTORY', 'ARAM: Mayhem · 21 Nov 2026', 'CLIP 1', 'CLIP 2'])
-    // the first label waits for the title
-    expect(project.texts[2].start).toBeGreaterThanOrEqual(project.texts[0].end!)
-    expect(project.music).toBeNull()
-    expect(project.output.preset).toBe('discord')
-    expect(projectDuration(project)).toBeGreaterThan(12 + 22)
-  })
-
-  it('a recap alternates glitch and fade and has music under the game sound', () => {
-    const picked = [reel(1, 60), reel(2, 70), reel(3, 80)]
-    const project = buildHighlightProject(picked, 'month', { title: 'NOVEMBER 2026' })!
-    // glitch, fade between the clips; the best one (S tier) is cut in three for its slow motion
-    expect(project.transitions).toEqual(['glitch', 'fade', 'cut', 'cut'])
-    expect(project.music).toMatchObject({ file: 'builtin:pentakill-rush', duck: false })
-    expect(buildHighlightProject([], 'month', { title: 'X' })).toBeNull()
   })
 })
 

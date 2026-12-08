@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { GameMode, PatchStats } from '@shared/types'
+import { GAME_MODES, type GameMode, type PatchStats } from '@shared/types'
+import { decideImport, type StatsImportRow, type StatsPack, type StatsPackEntry } from '@shared/statsPack'
 import { emptyPatchStats } from './aggregator'
 
 /** Stats of one patch plus the match ids already counted, so a match is never added twice. */
@@ -86,6 +87,40 @@ export class StatsStore {
       await atomicWrite(this.processedFile(stored.stats.patch, mode), JSON.stringify([...stored.processed]))
       this.dirty.delete(cacheKey)
     }
+  }
+
+  /** Everything on disk, every mode and patch, with the match ids already counted (for a stats pack). */
+  async exportAll(): Promise<StatsPackEntry[]> {
+    await this.flush()
+    const entries: StatsPackEntry[] = []
+    for (const mode of Object.keys(GAME_MODES) as GameMode[]) {
+      for (const { patch } of await this.patches(mode)) {
+        const { stats, processed } = await this.load(patch, mode)
+        entries.push({ stats: { ...stats, mode }, processed: [...processed] })
+      }
+    }
+    return entries
+  }
+
+  /**
+   * Takes over the patches of a stats pack. Per patch and mode the side with more matches wins, so
+   * your own crawl is never replaced by less (see decideImport). Written to disk before it returns.
+   */
+  async importPack(pack: StatsPack): Promise<StatsImportRow[]> {
+    await this.flush()
+    const rows: StatsImportRow[] = []
+    for (const entry of pack.entries) {
+      const mode = (entry.stats.mode ?? 'ranked') as GameMode
+      const patch = checkedPatch(entry.stats.patch)
+      const local = await this.load(patch, mode)
+      const decision = decideImport(local.stats.matches, entry.stats.matches)
+      rows.push({ patch, mode, matches: entry.stats.matches, decision })
+      if (decision === 'kept') continue
+      this.cache.set(this.key(patch, mode), { stats: { ...entry.stats, patch, mode }, processed: new Set(entry.processed) })
+      this.markDirty(patch, mode)
+    }
+    await this.flush()
+    return rows
   }
 
   async reset(patch: string, mode: GameMode = 'ranked'): Promise<void> {

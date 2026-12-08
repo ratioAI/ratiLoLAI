@@ -41,6 +41,8 @@ import {
   DISCORD_FREE_MB,
   EMOJI_STICKERS,
   SPEEDS,
+  EXPORT_HEIGHTS,
+  type TimelinePart,
   appendClip,
   cropRect,
   estimateExportMb,
@@ -71,8 +73,8 @@ import { ShareToDiscord } from './Clips'
 type Selection = { type: 'part'; index: number } | { type: 'text'; id: string } | { type: 'sticker'; id: string } | null
 type Tab = 'format' | 'text' | 'stickers' | 'stats' | 'music'
 
-const TRANSITION_LABEL: Record<Transition, string> = { cut: 'Cut', fade: 'Fade', glitch: 'Glitch' }
-const NEXT_TRANSITION: Record<Transition, Transition> = { cut: 'fade', fade: 'glitch', glitch: 'cut' }
+const TRANSITION_LABEL: Record<Transition, string> = { cut: 'Cut', fade: 'Fade', glitch: 'Glitch', flash: 'Flash', whip: 'Whip', zoom: 'Zoom' }
+const NEXT_TRANSITION: Record<Transition, Transition> = { cut: 'fade', fade: 'glitch', glitch: 'flash', flash: 'whip', whip: 'zoom', zoom: 'cut' }
 const ASPECTS: [Aspect, string][] = [
   ['16:9', '16:9'],
   ['9:16', '9:16 · Shorts'],
@@ -365,12 +367,14 @@ export function ClipEditor() {
         if (active || tail) {
           const part = active ? hit!.part : overlapping!
           const wanted = active ? hit!.clipTime : part.part.out - (hit!.part.start + hit!.part.overlap - state.time) * part.part.speed
+          // a freeze frame: the clip stands on the part's last picture
+          const frozen = active && state.time >= part.end - (part.part.fx?.freeze ?? 0) - 0.001 && !!part.part.fx?.freeze
           const drift = Math.abs(video.currentTime - wanted)
-          if (drift > (state.playing ? 0.3 : 0.03) && !video.seeking) video.currentTime = wanted
+          if (drift > (state.playing && !frozen ? 0.3 : 0.03) && !video.seeking) video.currentTime = wanted
           video.playbackRate = part.part.speed
-          video.volume = duck
-          if (state.playing && video.paused) void video.play().catch(() => undefined)
-          if (!state.playing && !video.paused) video.pause()
+          video.volume = duck * (part.part.volume ?? 1)
+          if (state.playing && !frozen && video.paused) void video.play().catch(() => undefined)
+          if ((!state.playing || frozen) && !video.paused) video.pause()
         } else if (!video.paused) video.pause()
       }
       if (audio.current) {
@@ -392,18 +396,28 @@ export function ClipEditor() {
       const ctx = element.getContext('2d')!
       ctx.fillStyle = '#000'
       ctx.fillRect(0, 0, size.width, size.height)
-      const drawVideo = (clip: number, alpha: number): void => {
+      const drawVideo = (clip: number, alpha: number, zoom = 1): void => {
         const video = videos.current.get(clip)
         if (!video || video.readyState < 2) return
         const rect = cropRect({ width: video.videoWidth, height: video.videoHeight }, current.crop)
+        const width = rect.width / zoom
+        const height = rect.height / zoom
         ctx.globalAlpha = alpha
-        ctx.drawImage(video, rect.x, rect.y, rect.width, rect.height, 0, 0, size.width, size.height)
+        ctx.drawImage(video, rect.x + (rect.width - width) / 2, rect.y + (rect.height - height) / 2, width, height, 0, 0, size.width, size.height)
         ctx.globalAlpha = 1
+      }
+      /** The zoom of a part at a moment, like the export draws it (the shake and the flash are left to the export). */
+      const zoomOf = (entry: TimelinePart): number => {
+        const fx = entry.part.fx
+        if (!fx) return 1
+        const local = Math.max(0, state.time - entry.start)
+        const motion = Math.max(0.01, entry.end - entry.start - (fx.freeze ?? 0))
+        return (fx.zoom ?? 1) + (fx.punch ?? 0) * Math.exp(-local * 9) + (fx.push ?? 0) * Math.min(1, local / motion)
       }
       if (hit) {
         const mix = overlapping ? clamp((state.time - hit.part.start) / hit.part.overlap, 0, 1) : 1
         if (overlapping && overlapping.part.clipId !== hit.part.part.clipId) drawVideo(overlapping.part.clipId, 1)
-        drawVideo(hit.part.part.clipId, hit.part.transition === 'fade' ? mix : 1)
+        drawVideo(hit.part.part.clipId, overlapping && hit.part.transition !== 'glitch' ? mix : 1, zoomOf(hit.part))
         if (overlapping && hit.part.transition === 'glitch') {
           // a few slices of the picture jump sideways for a moment
           for (let i = 0; i < 6; i++) {
@@ -963,8 +977,18 @@ function MusicTool({ project, total, set }: { project: EditProject; total: numbe
           <Slider label={`Start in the song at ${seconds(music.offset)}`} value={music.offset} min={0} max={240} step={0.5} onChange={(offset) => set({ ...music, offset })} />
           <label className="flex items-center justify-between text-xs">
             Turn the game sound down under the music
-            <input type="checkbox" checked={music.duck} onChange={(event) => set({ ...music, duck: event.target.checked })} />
+            <input type="checkbox" checked={music.duck && !music.under} onChange={(event) => set({ ...music, duck: event.target.checked, under: false })} />
           </label>
+          <label className="flex items-center justify-between text-xs" title="Whenever the game or a voice is audible the music gets quieter, so nothing that was said is covered">
+            Keep the music behind the clips' sound
+            <input type="checkbox" checked={!!music.under} onChange={(event) => set({ ...music, under: event.target.checked, duck: event.target.checked ? false : music.duck })} />
+          </label>
+          {!!music.windows?.length && (
+            <label className="flex items-center justify-between text-xs" title="The highlight video only plays music under its title and its end card">
+              Only at the start and the end
+              <input type="checkbox" checked onChange={() => set({ ...music, windows: undefined })} />
+            </label>
+          )}
           <Slider label={`Fade in ${music.fadeIn.toFixed(1)} s`} value={music.fadeIn} min={0} max={5} step={0.1} onChange={(fadeIn) => set({ ...music, fadeIn })} />
           <Slider label={`Fade out ${music.fadeOut.toFixed(1)} s`} value={music.fadeOut} min={0} max={5} step={0.1} onChange={(fadeOut) => set({ ...music, fadeOut })} />
         </div>
@@ -1196,6 +1220,26 @@ export function ExportDialog({
                   </span>
                 </span>
                 <input type="number" className="input w-24 text-right" min={1} max={500} value={options.targetMb} onChange={(event) => setOptions({ targetMb: clamp(Number(event.target.value) || DISCORD_FREE_MB, 1, 500) })} />
+              </label>
+            )}
+            {options.preset !== 'gif' && (
+              <label className="flex items-center justify-between gap-4">
+                <span>
+                  Resolution
+                  <span className="ml-2 text-xs text-muted">{options.preset === 'discord' ? 'at most; fewer when the size needs it' : '480p is a quick draft at 30 fps'}</span>
+                </span>
+                <select
+                  className="input py-1.5"
+                  value={options.height ?? 0}
+                  onChange={(event) => setOptions({ height: EXPORT_HEIGHTS.find((height) => height === Number(event.target.value)) ?? null })}
+                >
+                  <option value={0}>{options.preset === 'discord' ? 'Automatic' : '1080p'}</option>
+                  {EXPORT_HEIGHTS.filter((height) => options.preset === 'discord' || height !== 1080).map((height) => (
+                    <option key={height} value={height}>
+                      {height}p
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
             {options.preset === 'gif' && (

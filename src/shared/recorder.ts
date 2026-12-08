@@ -67,6 +67,34 @@ export interface RecorderSettings {
   }
   /** a short click from the main window when a clip was saved */
   clipSound: boolean
+  /** how highlight videos are made (see @shared/montage) */
+  montage: MontageSettings
+}
+
+/** draft = 480p at 30 fps, quick, to look at the cut; discord = whatever fits the upload limit */
+export type MontageQuality = 'draft' | '720p' | '1080p' | '1440p' | 'discord'
+export const MONTAGE_QUALITY_IDS: readonly MontageQuality[] = ['draft', '720p', '1080p', '1440p', 'discord']
+
+export interface MontageSettings {
+  quality: MontageQuality
+  /** 16:9 as recorded, or 9:16 for phones (the middle of the picture) */
+  format: '16:9' | '9:16'
+  /** auto = a quiet sting at the start and the end, never over voices; off = none */
+  music: 'auto' | 'off'
+  /** tiktok = hook, punch-ins, lines, sound effects; clean = only the cut */
+  style: 'tiktok' | 'clean'
+}
+
+export const DEFAULT_MONTAGE: MontageSettings = { quality: '1080p', format: '16:9', music: 'auto', style: 'tiktok' }
+
+/** Montage settings from disk or from the window, with every field one of its values. */
+export function normalizeMontage(raw: Partial<MontageSettings> | null | undefined, base: MontageSettings = DEFAULT_MONTAGE): MontageSettings {
+  return {
+    quality: MONTAGE_QUALITY_IDS.includes(raw?.quality as MontageQuality) ? raw!.quality! : base.quality,
+    format: raw?.format === '9:16' || raw?.format === '16:9' ? raw.format : base.format,
+    music: raw?.music === 'off' || raw?.music === 'auto' ? raw.music : base.music,
+    style: raw?.style === 'clean' || raw?.style === 'tiktok' ? raw.style : base.style
+  }
 }
 
 export const DEFAULT_RECORDER: RecorderSettings = {
@@ -80,7 +108,8 @@ export const DEFAULT_RECORDER: RecorderSettings = {
   hotkeys: { clip: 'Alt+F9', bookmark: 'Alt+F10', screenshot: 'Alt+F11' },
   autoClips: { penta: true, quadra: true, triple: true, firstBlood: true, ace: true, death: false, gameEnd: false },
   storage: { folder: '', maxGb: 30, keepSessionsDays: 7 },
-  clipSound: false
+  clipSound: false,
+  montage: DEFAULT_MONTAGE
 }
 
 /** Settings from disk (or a patch from the window) merged over a complete set, with sane bounds. */
@@ -91,7 +120,8 @@ export function mergeRecorderSettings(base: RecorderSettings, patch: DeepPartial
     audio: { ...base.audio, ...patch?.audio },
     hotkeys: { ...base.hotkeys, ...patch?.hotkeys },
     autoClips: { ...base.autoClips, ...patch?.autoClips },
-    storage: { ...base.storage, ...patch?.storage }
+    storage: { ...base.storage, ...patch?.storage },
+    montage: normalizeMontage(patch?.montage, base.montage ?? DEFAULT_MONTAGE)
   }
   merged.mode = merged.mode === 'session' ? 'session' : 'replay'
   merged.quality = (['compact', 'high', 'original'] as const).includes(merged.quality) ? merged.quality : 'compact'

@@ -25,6 +25,15 @@ async function fetchJson<T>(url: string): Promise<T> {
   return (await res.json()) as T
 }
 
+/** Why a download failed. fetch() only says "fetch failed", the reason (DNS, timeout, refused) is in its cause. */
+function failure(err: unknown): string {
+  const error = err as Error & { cause?: { code?: string; message?: string } }
+  const cause = error.cause?.code ?? error.cause?.message
+  return cause ? `${error.message}: ${cause}` : error.message
+}
+
+const stamp = (data: MayhemData): string => new Date(data.fetchedAt).toISOString().slice(0, 16)
+
 /**
  * ARAM: Mayhem augment data. Mayhem matches are private in the public API, and Riot's policy forbids
  * showing win rates of augments ("Products cannot display win rates for Augments"), so this only uses open data: the client augment list from CommunityDragon
@@ -57,58 +66,93 @@ export class MayhemService {
     return this.loading
   }
 
-  private async load(): Promise<MayhemData> {
-    const locale = this.language.toLowerCase()
+  /** The saved copy if it has augments and is in the wanted language's file, otherwise null. */
+  private async saved(): Promise<{ language?: string; data: MayhemData } | null> {
     try {
-      // only the English list is required, everything else degrades gracefully
-      const [english, localized, augments, combos, augmentLists] = await Promise.all([
-        fetchJson<CherryAugment[]>(`${CDRAGON}/default/v1/cherry-augments.json`),
-        locale === 'en_us'
-          ? Promise.resolve(null)
-          : fetchJson<CherryAugment[]>(`${CDRAGON}/${locale}/v1/cherry-augments.json`).catch(() => null),
-        fetchJson<AmFile<AmAugmentRow>>(`${ARAM_MAYHEM}/augments.json`).catch(() => null),
-        fetchJson<AmFile<AmComboRow>>(`${ARAM_MAYHEM}/combos.json`).catch(() => null),
-        fetchJson<AugmentList[]>(`${CDRAGON}/default/v1/augment-lists.json`).catch(() => null)
-      ])
-      // KIWI plus the pools of single map skins (KIWI_JADE), so their extra augments are known too
-      const data = buildMayhemData(
-        english,
-        localized ?? english,
-        augments,
-        combos,
-        Date.now(),
-        mayhemPool(augmentLists),
-        augmentLists ? mayhemPools(augmentLists) : undefined
-      )
-      const count = Object.keys(data.augments).length
-      // A source that is down or half updated can give a list without augments. That is a failed
-      // download: it must not replace a good saved copy (the card recognition matches titles against it)
-      if (!count)
-        throw new Error(
-          `no augments in the answer (client list ${english.length}, Mayhem pool ${augmentLists ? 'ok' : 'missing'}, pick rates ${augments ? 'ok' : 'missing'})`
+      const cached = JSON.parse(await readFile(this.cacheFile, 'utf8')) as { language?: string; data: MayhemData }
+      return Object.keys(cached.data?.augments ?? {}).length ? cached : null
+    } catch {
+      return null
+    }
+  }
+
+  private async load(): Promise<MayhemData> {
+    // Right after the start a recent saved copy answers at once and the download follows in the
+    // background: a slow or unreachable source used to hold up everything that needs the augment
+    // names for as long as the request took to fail (18 s on 2026-11-21).
+    if (!this.data) {
+      const saved = await this.saved()
+      if (saved && saved.language === this.language && Date.now() - saved.data.fetchedAt < MAX_AGE_MS) {
+        const language = this.language
+        this.data = saved.data
+        // until the download is through, the saved copy counts as checked
+        this.retryAt = Date.now() + RETRY_MS
+        void this.download().then(
+          (data) => {
+            if (this.language !== language) return
+            this.data = data
+            this.retryAt = 0
+          },
+          (err) => this.log(`Mayhem data: download failed (${failure(err)}) – using the saved copy from ${stamp(saved.data)}`)
         )
+        return saved.data
+      }
+    }
+    try {
+      const data = await this.download()
       this.data = data
       this.retryAt = 0
-      await mkdir(dirname(this.cacheFile), { recursive: true })
-      await writeFile(this.cacheFile, JSON.stringify({ language: this.language, data }))
-      const mapPools = Object.keys(mayhemPools(augmentLists)).filter((name) => name !== 'KIWI')
-      this.log(`Mayhem data: ${count} augments${augments ? '' : ' (no pick rates)'}${mapPools.length ? `, map pools: ${mapPools.join(', ')}` : ''}`)
       return data
     } catch (err) {
       // offline or a bad answer: fall back to the last saved copy, however old it is, and try again later
-      const reason = (err as Error).message
-      try {
-        const cached = JSON.parse(await readFile(this.cacheFile, 'utf8')) as { data: MayhemData }
-        if (!Object.keys(cached.data?.augments ?? {}).length) throw new Error('the saved copy has no augments')
-        this.data = cached.data
-        this.retryAt = Date.now() + RETRY_MS
-        this.log(`Mayhem data: download failed (${reason}) – using the saved copy from ${new Date(cached.data.fetchedAt).toISOString().slice(0, 16)}`)
-        return cached.data
-      } catch (cacheErr) {
-        this.log(`Mayhem data unavailable: ${reason}; ${(cacheErr as Error).message}`)
+      const reason = failure(err)
+      const cached = await this.saved()
+      if (!cached) {
+        this.log(`Mayhem data unavailable: ${reason}; no saved copy with augments`)
         throw new Error(`Mayhem data unavailable: ${reason}`)
       }
+      this.data = cached.data
+      this.retryAt = Date.now() + RETRY_MS
+      this.log(`Mayhem data: download failed (${reason}) – using the saved copy from ${stamp(cached.data)}`)
+      return cached.data
     }
+  }
+
+  /** Downloads the data and saves it. Throws when a source is down or the answer has no augments. */
+  private async download(): Promise<MayhemData> {
+    const locale = this.language.toLowerCase()
+    // only the English list is required, everything else degrades gracefully
+    const [english, localized, augments, combos, augmentLists] = await Promise.all([
+      fetchJson<CherryAugment[]>(`${CDRAGON}/default/v1/cherry-augments.json`),
+      locale === 'en_us'
+        ? Promise.resolve(null)
+        : fetchJson<CherryAugment[]>(`${CDRAGON}/${locale}/v1/cherry-augments.json`).catch(() => null),
+      fetchJson<AmFile<AmAugmentRow>>(`${ARAM_MAYHEM}/augments.json`).catch(() => null),
+      fetchJson<AmFile<AmComboRow>>(`${ARAM_MAYHEM}/combos.json`).catch(() => null),
+      fetchJson<AugmentList[]>(`${CDRAGON}/default/v1/augment-lists.json`).catch(() => null)
+    ])
+    // KIWI plus the pools of single map skins (KIWI_JADE), so their extra augments are known too
+    const data = buildMayhemData(
+      english,
+      localized ?? english,
+      augments,
+      combos,
+      Date.now(),
+      mayhemPool(augmentLists),
+      augmentLists ? mayhemPools(augmentLists) : undefined
+    )
+    const count = Object.keys(data.augments).length
+    // A source that is down or half updated can give a list without augments. That is a failed
+    // download: it must not replace a good saved copy (the card recognition matches titles against it)
+    if (!count)
+      throw new Error(
+        `no augments in the answer (client list ${english.length}, Mayhem pool ${augmentLists ? 'ok' : 'missing'}, pick rates ${augments ? 'ok' : 'missing'})`
+      )
+    await mkdir(dirname(this.cacheFile), { recursive: true })
+    await writeFile(this.cacheFile, JSON.stringify({ language: this.language, data }))
+    const mapPools = Object.keys(mayhemPools(augmentLists)).filter((name) => name !== 'KIWI')
+    this.log(`Mayhem data: ${count} augments${augments ? '' : ' (no pick rates)'}${mapPools.length ? `, map pools: ${mapPools.join(', ')}` : ''}`)
+    return data
   }
 }
 

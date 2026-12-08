@@ -23,6 +23,7 @@ const pages = {
   Games: () => import('./pages/Games').then((mod) => ({ default: mod.Games })),
   GameDetail: () => import('./pages/Games').then((mod) => ({ default: mod.GameDetail })),
   Leaderboard: () => import('./pages/Leaderboard').then((mod) => ({ default: mod.Leaderboard })),
+  Recap: () => import('./pages/Recap').then((mod) => ({ default: mod.Recap })),
   StarMap: () => import('./pages/StarMap').then((mod) => ({ default: mod.StarMap })),
   Achievements: () => import('./pages/Achievements').then((mod) => ({ default: mod.Achievements })),
   Profile: () => import('./pages/Profile').then((mod) => ({ default: mod.Profile })),
@@ -38,6 +39,7 @@ const Champions = lazy(pages.Champions)
 const ChampionPage = lazy(pages.ChampionPage)
 const Live = lazy(pages.Live)
 const Games = lazy(pages.Games)
+const Recap = lazy(pages.Recap)
 const GameDetail = lazy(pages.GameDetail)
 const Leaderboard = lazy(pages.Leaderboard)
 const StarMap = lazy(pages.StarMap)
@@ -57,7 +59,10 @@ import { JourneyCanvas } from './components/JourneyCanvas'
 import { prewarmFlightShaders } from './components/flightGl'
 import { FLIGHT_S, FLIGHT_VARIANTS, captionAt, pickVariant, type FlightVariant } from '@shared/journey'
 import { galaxyKind, galaxyOf } from '@shared/universe'
-import { api } from './lib/api'
+import { api, isDemo } from './lib/api'
+import type { MonthRecap } from '@shared/recap'
+import { introMonthToPlay, recapKey } from '@shared/recapIntro'
+import { RecapIntro } from './components/RecapIntro'
 import { OverlayFrames } from './pages/OverlayFrames'
 import { OverlayMinimap } from './pages/OverlayMinimap'
 import { OverlayLoading } from './pages/OverlayLoading'
@@ -269,8 +274,64 @@ function JourneyOverlay({ journey, onArrive, onClose }: { journey: Journey; onAr
   )
 }
 
+/** How long after the start the app waits before it plays last month's recap: the client's state is known by then. */
+const PREMIERE_DELAY_MS = 5000
+const RECAP_SEEN_KEY = 'rc.recapSeen'
+
+/**
+ * The film of the month that just ended, played once on its own: at the first start of the app
+ * after that month, when it has games. Not while a game is being set up or played, and not while
+ * the flight to a game is on – then the next start gets it. Returns the recap to play, or null.
+ */
+function useRecapPremiere(busy: boolean): [MonthRecap | null, () => void] {
+  const [recap, setRecap] = useState<MonthRecap | null>(null)
+  const busyRef = useRef(busy)
+  busyRef.current = busy
+  useEffect(() => {
+    // the web demo and the overlay windows never play it on their own
+    if (isDemo || window.location.hash.startsWith('#/overlay')) return
+    let active = true
+    const timer = setTimeout(() => {
+      if (busyRef.current) return
+      let seen: string | null = null
+      try {
+        seen = localStorage.getItem(RECAP_SEEN_KEY)
+      } catch {
+        /* private mode */
+      }
+      void api
+        .getRecap()
+        .then(({ months }) => {
+          const month = introMonthToPlay(months, seen, Date.now())
+          return month ? api.getRecap(month.year, month.month).then((view) => ({ month, view })) : null
+        })
+        .then((found) => {
+          const premiere = found?.view.recap
+          if (!active || busyRef.current || !found || !premiere) return
+          if (premiere.year !== found.month.year || premiere.month !== found.month.month) return
+          try {
+            // remembered before it plays, so a film that fails on this PC is not tried at every start
+            localStorage.setItem(RECAP_SEEN_KEY, recapKey(premiere.year, premiere.month))
+          } catch {
+            /* private mode */
+          }
+          setRecap(premiere)
+        })
+        .catch(() => undefined)
+    }, PREMIERE_DELAY_MS)
+    return () => {
+      active = false
+      clearTimeout(timer)
+    }
+  }, [])
+  return [recap, useCallback(() => setRecap(null), [])]
+}
+
+/** Phases of the League client in which a film would be in the way. */
+const BUSY_PHASES = new Set(['ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect'])
+
 function Shell() {
-  const { settings, live } = useApp()
+  const { settings, live, client } = useApp()
   const location = useLocation()
   const navigate = useNavigate()
   const { seed, journey, endJourney } = useCosmos()
@@ -288,6 +349,15 @@ function Shell() {
       endJourney()
     }
   }, [journey, showFlight, arrive, endJourney])
+  const [premiere, endPremiere] = useRecapPremiere(!!journey || !!live?.active || BUSY_PHASES.has(client.phase))
+  const closePremiere = useCallback(() => {
+    if (premiere) navigate(`/games/recap?m=${recapKey(premiere.year, premiere.month)}`)
+    endPremiere()
+  }, [premiere, navigate, endPremiere])
+  const flying = !!journey
+  useEffect(() => {
+    if (flying) endPremiere()
+  }, [flying, endPremiere])
   const hash = window.location.hash
   if (hash.startsWith('#/overlay/frames')) return <OverlayFrames />
   if (hash.startsWith('#/overlay/minimap')) return <OverlayMinimap />
@@ -304,6 +374,8 @@ function Shell() {
       {journey && showFlight && (
         <JourneyOverlay key={journey.key} journey={journey} onArrive={journey.stay ? noop : arrive} onClose={endJourney} />
       )}
+      {/* a match accepted while it plays wins: the flight takes over and the recap is closed */}
+      {premiere && !journey && <RecapIntro recap={premiere} film={showFlight} onClose={closePremiere} />}
     </>
   )
 }
@@ -338,6 +410,7 @@ function MainShell() {
           <Route path="/live" element={<Live />} />
           <Route path="/games" element={<Games />} />
           <Route path="/games/leaderboard" element={<Leaderboard />} />
+          <Route path="/games/recap" element={<Recap />} />
           <Route path="/games/map" element={<StarMap />} />
           <Route path="/games/achievements" element={<Achievements />} />
           <Route path="/games/:id" element={<GameDetail />} />
