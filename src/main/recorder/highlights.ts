@@ -1,15 +1,14 @@
 import { existsSync } from 'node:fs'
-import type { Clip, ExportJob } from '@shared/types'
+import type { Clip, ExportJob, HighlightDraft } from '@shared/types'
 import type { GameSummary } from '@shared/summary'
 import {
-  buildHighlightProject,
+  cutSeconds,
   ffmpegLoudnessArgs,
   loudnessBaseline,
   monthRange,
   parseFeed,
   parseLoudness,
   pickHighlights,
-  reelSeconds,
   scoreHighlight,
   REEL_GAME,
   REEL_MONTH,
@@ -21,7 +20,9 @@ import {
   type RecordingFeed,
   type ReelClip
 } from '@shared/highlights'
-import type { EditProject } from '@shared/editProject'
+import { projectDuration, type EditProject } from '@shared/editProject'
+import { buildMontage } from '@shared/montage'
+import { normalizeMontage, type MontageSettings } from '@shared/recorder'
 import type { ClipStore } from './clipStore'
 import type { Exporter } from './exporter'
 import { run } from './ffmpeg'
@@ -34,6 +35,10 @@ export interface HighlightDeps {
   summary(gameId: number): GameSummary | null
   /** results of the games saved in a time range (the recap's numbers) */
   results(from: number, to: number): boolean[]
+  /** how the videos are made unless the window says otherwise (the saved settings) */
+  montage(): MontageSettings
+  /** megabytes a video for Discord may have */
+  uploadLimitMb?(): number
   exporter: Pick<Exporter, 'start'>
   /** a game or a recording runs: no FFmpeg work then */
   busy(): boolean
@@ -49,9 +54,9 @@ const MODE: Record<string, string> = { KIWI: 'ARAM: Mayhem', ARAM: 'ARAM', CLASS
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 /**
- * Highlight videos (see @shared/highlights): measures the sound of each clip once with FFmpeg,
- * scores the clips of a game or a month, picks the best and hands the montage to the exporter.
- * Measuring never runs while a game or a recording does.
+ * Highlight videos (see @shared/highlights and @shared/montage): measures the sound of each clip
+ * once with FFmpeg, scores the clips of a game or a month, picks the best, cuts the video and hands
+ * it to the exporter. Measuring never runs while a game or a recording does.
  */
 export class HighlightService {
   /** one measuring run at a time */
@@ -161,7 +166,7 @@ export class HighlightService {
   }
 
   /** What the video of a scope would be: measures what is missing first (unless a game runs). */
-  async plan(scope: HighlightScope): Promise<{ plan: HighlightPlan; project: EditProject | null }> {
+  async plan(scope: HighlightScope, options?: Partial<MontageSettings>): Promise<{ plan: HighlightPlan; project: EditProject | null }> {
     const clips = this.clipsOf(scope)
     if (!this.deps.busy()) await this.measure(clips)
     const scored = this.score(clips)
@@ -178,7 +183,19 @@ export class HighlightService {
     const month = 'month' in scope
     const picked = pickHighlights(reelClips, month ? REEL_MONTH : REEL_GAME)
     const text = await this.texts(scope, picked.length)
-    const project = buildHighlightProject(picked, month ? 'month' : 'game', { ...text, title: text.title.toUpperCase() })
+    const settings = normalizeMontage(options, this.deps.montage())
+    const audioOf = this.deps.store.audioOf(picked.map((clip) => clip.score.clipId))
+    const project = buildMontage(picked, {
+      kind: month ? 'month' : 'game',
+      text: { ...text, title: text.title.toUpperCase(), subtitle: text.subtitle?.toUpperCase() },
+      settings,
+      // a clip whose sound could not be measured has none
+      silent: picked.every((clip) => !audioOf.get(clip.score.clipId)),
+      win: 'gameId' in scope ? (this.deps.summary(scope.gameId)?.win ?? null) : null,
+      // the same clips make the same video; other clips get other lines
+      seed: picked.reduce((sum, clip) => sum + clip.score.clipId, 0),
+      targetMb: this.deps.uploadLimitMb?.()
+    })
     const pickedIds = new Set(picked.map((clip) => clip.score.clipId))
     const plan: HighlightPlan = {
       scope,
@@ -193,10 +210,12 @@ export class HighlightService {
           label: score.label,
           reasons: score.reasons,
           core: score.core,
+          seconds: Math.round(cutSeconds(score) * 10) / 10,
+          mood: score.mood,
           picked: pickedIds.has(score.clipId)
         })),
       picked: picked.map((clip) => clip.score.clipId),
-      seconds: reelSeconds(picked),
+      seconds: project ? Math.round(projectDuration(project) * 10) / 10 : 0,
       empty: !clips.length
         ? month
           ? 'No clips in this month.'
@@ -208,24 +227,31 @@ export class HighlightService {
     return { plan, project }
   }
 
-  /** Makes the video: plans it and starts the export (Discord preset). */
-  async create(scope: HighlightScope): Promise<ExportJob> {
-    const { plan, project } = await this.plan(scope)
+  /** The video ready to export: the window draws its stickers and starts the export with them. */
+  async draft(scope: HighlightScope, options?: Partial<MontageSettings>): Promise<HighlightDraft> {
+    const { plan, project } = await this.plan(scope, options)
     if (!project || !plan.picked.length) throw new Error(plan.empty ?? 'Nothing here is worth a highlight video yet.')
     const best = plan.clips.find((clip) => clip.picked)!
+    const settings = normalizeMontage(options, this.deps.montage())
     this.deps.log(
-      `highlights: video of ${'gameId' in scope ? `game ${scope.gameId}` : scope.month} – ${plan.picked.length} clips, ${Math.round(plan.seconds)} s (${plan.clips
-        .filter((clip) => clip.picked)
-        .map((clip) => `${clip.label} ${clip.score}`)
+      `highlights: video of ${'gameId' in scope ? `game ${scope.gameId}` : scope.month} – ${plan.picked.length} clips, ${Math.round(plan.seconds)} s, ${settings.quality} ${settings.format} ${settings.style}, music ${project.music ? (project.music.windows ? 'at the start and end' : 'all the way') : 'off'} (${plan.picked
+        .map((id) => plan.clips.find((clip) => clip.clipId === id)!)
+        .map((clip) => `${clip.label} ${clip.score} ${clip.mood} ${clip.seconds}s`)
         .join(', ')})`
     )
-    return this.deps.exporter.start({
-      clipId: best.clipId,
-      standalone: 'month' in scope,
+    return {
+      plan,
       project,
+      clipId: best.clipId,
       title: 'month' in scope ? `Recap · ${plan.title}` : `Highlights · ${plan.title}`,
-      images: {}
-    })
+      standalone: 'month' in scope
+    }
+  }
+
+  /** Makes the video without the window: plans it and starts the export (no stickers: only the window can draw them). */
+  async create(scope: HighlightScope, options?: Partial<MontageSettings>): Promise<ExportJob> {
+    const draft = await this.draft(scope, options)
+    return this.deps.exporter.start({ clipId: draft.clipId, standalone: draft.standalone, project: draft.project, title: draft.title, images: {} })
   }
 
   /** After a game: measure and score its clips in the background (skipped while the next game runs). */

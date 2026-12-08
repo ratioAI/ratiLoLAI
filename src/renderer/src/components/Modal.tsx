@@ -100,7 +100,7 @@ export function ConfirmDialog({
   }
   return (
     <Modal onClose={onCancel} label={title} className="max-w-md p-6" z={z}>
-      <h2 className="mb-3 font-display text-xl font-extrabold">{title}</h2>
+      <h2 className="mb-3 font-display text-xl font-bold">{title}</h2>
       {children && <div className="mb-5 text-sm leading-relaxed text-muted">{children}</div>}
       {error && <p className="mb-4 text-sm text-loss">Did not work: {error}</p>}
       <div className="flex justify-end gap-2">

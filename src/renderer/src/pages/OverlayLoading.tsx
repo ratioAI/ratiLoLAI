@@ -191,7 +191,7 @@ export function OverlayLoading() {
         <div className="mb-2.5 flex items-center gap-2.5">
           <Logo size={22} />
           <span className="font-display text-[17px] font-extrabold tracking-tight">
-            <span className="iridescent-text">{MODE_LABEL[state.mode]}</span>
+            <span className="title-text">{MODE_LABEL[state.mode]}</span>
           </span>
           <span className="text-[11px] tracking-wide text-white/45 uppercase">recent win rate · client match history</span>
           <span className="ml-auto rounded-md border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] text-white/55">

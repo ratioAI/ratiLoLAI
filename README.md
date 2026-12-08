@@ -4,7 +4,7 @@
 
 # ratioAI
 
-**A psychedelic, ad-free League of Legends companion app – tier lists, builds, runes, auto-import, ARAM & ARAM: Mayhem augments and live-game scouting, powered by your own Riot API crawler.**
+**An ad-free League of Legends companion app – tier lists, builds, runes, auto-import, ARAM & ARAM: Mayhem augments and live-game scouting, powered by your own Riot API crawler.**
 
 [![CI](https://github.com/ratioAI/ratiLoLAI/actions/workflows/ci.yml/badge.svg)](https://github.com/ratioAI/ratiLoLAI/actions/workflows/ci.yml)
 ![Electron](https://img.shields.io/badge/Electron-38-47848F?logo=electron&logoColor=white)
@@ -40,15 +40,17 @@ Tools like Blitz, Porofessor or op.gg are great – but they are full of ads. ra
 | 📊 **Game summaries** | After every game: victory/defeat, a win/loss curve (your team's gold lead over time with every kill), highlights (thrown leads, comebacks, most damage/deaths), an impact score per player, MVP – and who of you and your premades was most to blame for a loss. All ten players with items and their augments in tier frames. From the client's match history; saved under *Games*. |
 | 🗄️ **Game history** | Every finished game is kept in a local SQLite database (`games.db` in the app's data folder) – no limit, filter by wins and losses, open any old game again. Histories from older versions are imported on first start. |
 | 🏆 **Leaderboard** | *Games → Leaderboard*: two podiums showing who of you and your premades was MVP most often and who was the troll most often, plus a sortable table with games, win rate, MVP and troll rates, average impact and your team's average will to win in their games. |
+| 🗓️ **Month recap** | *Games → Recap*: the moments of a month of your saved games – most played champion, your best game, the feeder of the month, the serial troll and the MVP of the month, win and loss streaks, pentakills, the biggest comeback and the biggest throw, the longest game. Page through the months; a moment opens its game. Only you and your premades are named. At the first start after a month you played in, the recap comes as a short film: a flight towards a ray-traced black hole, the fall through its horizon, and a tesseract of glowing strands in which you click through the moments (*Play* on the page shows it again; click to skip). |
 | 🌌 **Universe & star map** | ratioAI ships with a fixed map of 640 galaxies in 3D – spirals, barred spirals, ellipticals, lenticulars, irregulars, dwarfs, ring galaxies and colliding pairs, each with its own night sky. Every accepted match plays a short film flying you from the planet of your last game to a new one: either through a wormhole (with the target galaxy already visible inside its sphere) or in a swing-by past a ray-traced black hole and its accretion disk, then down into the target galaxy and onto the planet. Click to skip. *Games → Star map* shows the same universe, animated, to turn and zoom, with the galaxies you played in, your route between them and the games played in each. |
 | 🌀 **Loading screen** | A panel over the loading screen with every player's recent win rate in ARAM: Mayhem / ARAM (from the client's match history); <kbd>Space</kbd> shows / hides it, it disappears when the game starts. Players the game hides (streamer mode) stay hidden: no name, no win rate, no badge. |
 | 💀 **Nemesis & old friends** | On the loading screen every stranger you met before gets a small badge and a one-liner from your saved games: *Nemesis* (beat you in most of 3+ games), *Victim*, *Lucky charm* (you win with them), *Jinx*, *Rival* or just *Last time: 2/14/3 Yasuo, 12 days ago* – plus a note when they changed their Riot ID. Your premades never get one. The profile page shows your history with a player and links to your shared games. |
 | ✨ **Achievements as constellations** | 28 achievements – pentakills, untouchable wins, *Ratio Approved* augments, MVP streaks, game milestones, galaxies visited and a handful of secret ones. Each one is a constellation in the sky of the star map: locked ones are faint stars, unlocked ones light up in bronze, silver, gold or a cosmic gradient. *Games → Achievements* shows all of them with progress; a new one draws itself star by star after the game. |
 | 💬 **Discord webhook** | After every game a summary lands in your friends' Discord channel: result, both teams with K/D/A and quips, MVP and troll, the best highlights and new achievements. Your own webhook (stored encrypted), per mode, optionally only with premades, strangers anonymized by default. Or post any saved game by hand. |
-| 🎬 **Clips** | A free replacement for Medal, built in: your games are recorded in full quality – **no paywall, no watermark, no outro, no upload limit** but Discord's own – through Windows' own capture interfaces (nothing is injected into the game). *Instant replay* keeps the last 30 seconds and a hotkey saves them; pentakills, quadras, triples, aces and first bloods are saved on their own; a bookmark hotkey marks a moment for after the game; or keep the whole game. Clips are cut without re-encoding, so saving one costs nothing in the game. Only the League window is captured, never the desktop – and the clip has the whole sound of the moment: the game, your friends on Discord and your music (or only the game, if you prefer); just ratioAI's own sounds are left out. The *Clips* tab is a library with hover previews, filters and search, linked to your games (champion, K/D/A, result). An editor turns clips into montages, slow motion, 9:16 shorts, GIFs and memes – meme text, your quip from the summary, stickers, a stats overlay, music with ducking – and exports them for Discord (fits under 20 MB on its own), as high-quality MP4, short, GIF or WebM. **Highlight videos** find the moments worth watching on their own – every clip gets a score from what you did, how loud it got (voice chat included), clutch and stakes – and cut a game's best clips, or a month's, into one video for Discord. Share through your Discord webhook or save locally: no cloud, no servers, everything stays on your PC. Off by default. |
+| 🎬 **Clips** | A free replacement for Medal, built in: your games are recorded in full quality – **no paywall, no watermark, no outro, no upload limit** but Discord's own – through Windows' own capture interfaces (nothing is injected into the game). *Instant replay* keeps the last 30 seconds and a hotkey saves them; pentakills, quadras, triples, aces and first bloods are saved on their own; a bookmark hotkey marks a moment for after the game. Whole games are recorded by the standalone recorder °rec; ratioAI keeps the clips. Clips are cut without re-encoding, so saving one costs nothing in the game. Only the League window is captured, never the desktop – and the clip has the whole sound of the moment: the game, your friends on Discord and your music (or only the game, if you prefer); just ratioAI's own sounds are left out. The *Clips* tab is a library with hover previews, filters and search, linked to your games (champion, K/D/A, result). An editor turns clips into montages, slow motion, 9:16 shorts, GIFs and memes – meme text, your quip from the summary, stickers, a stats overlay, music with ducking – and exports them for Discord (fits under 20 MB on its own), as high-quality MP4, short, GIF or WebM. **Highlight videos** find the moments worth watching on their own – every clip gets a score from what you did, how loud it got (voice chat included), clutch and stakes – and cut a game's best clips, or a month's, into one video for Discord. Share through your Discord webhook or save locally: no cloud, no servers, everything stays on your PC. Off by default. |
 | ✨ **ARAM: Mayhem** | Augment tips per champion (top combos, strong picks, *traps*), proven multi-augment combinations and the most picked augments per rarity – shown in champion select, **in game** next to the scoreboard and on a dedicated page. Items & runes come from ARAM data, and your **own** Mayhem history (your results and the augments you took – never a win rate per augment) is read from the League client. |
 | 👤 **Profiles** | op.gg-style player lookup: ranks, mastery, last 15 games with KDA, CS/min, items, runes and champion stats. |
 | 🕷️ **Own data pipeline** | Crawls Challenger/GM/Master Solo-Queue games of one or more regions, respects Riot rate limits, resumes where it stopped, keeps separate data per patch. |
+| 📦 **Share your data** | *Data → Share your data* exports everything you crawled as one file and imports a friend's: tier lists, builds and auto-import then work without a Riot API key and without crawling. Per patch and mode the side with more matches stays, and the file carries the ids of its matches, so crawling on top of it never counts a match twice. Nothing is uploaded – you pass the file on yourself. |
 | 🔐 **Private by design** | Your API key is encrypted with the OS keychain (DPAPI/Keychain) and never leaves the main process. No telemetry. |
 
 <p align="center"><img src="docs/screenshots/overlay-cards.png" alt="In-game augment overlay" width="900" /><br/><sub>In-game overlay on a real ARAM: Mayhem augment choice</sub></p>
@@ -115,7 +117,9 @@ Requires Node.js 20+.
 
 1. Sign in at [developer.riotgames.com](https://developer.riotgames.com/).
 2. Copy the **Development API Key** (valid for 24 h) – or register a *Personal API Key* for long-term use.
-3. Paste it in **Optionen → Riot API** inside the app and pick your region.
+3. Paste it in **Settings → Riot API** inside the app and pick your region.
+
+No key? Ask a friend who uses ratioAI for a stats file (*Data → Share your data → Export*) and import it under *Data* – tier lists and builds work without crawling. Profiles and the crawler itself still need a key.
 
 ### 3. Crawl some games
 
@@ -188,7 +192,7 @@ League window ──Windows Graphics Capture──▶ FFmpeg (gfxcapture, D3D11 
                                               │  NVENC / AMF / Quick Sync, constant quality,
 PC sound but ratioAI ─WASAPI process loopback─▶ ratio-audio.exe ─named pipe (PCM)─▶ │  keyframe every second
                                               ▼
-                              2-second fMP4 segments + segments.csv   (ring of the last 30 s, or the whole game)
+                              2-second fMP4 segments + segments.csv   (ring of the last 30 s)
                                               ▼
               hotkey · automatic clip · bookmark  ──▶  concat + stream copy  ──▶  clip.mp4 + thumbnail
 ```
@@ -229,7 +233,7 @@ File sizes are estimated from typical League bitrates (the settings page shows t
 
 ```bash
 npm run dev         # Electron + Vite with hot reload
-npm test            # Vitest (341 tests)
+npm test            # Vitest (523 tests)
 npm run typecheck   # strict TypeScript for main + renderer
 npm run build:web   # standalone web demo in ./dist-web (synthetic data)
 npm run screenshots # README screenshots of the 1.2 and 1.3 features from the built web demo (needs internet)

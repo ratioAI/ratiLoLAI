@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom'
-import { Info, Play, Square, Trash2 } from 'lucide-react'
+import { Download, Info, Play, Square, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { GameMode } from '@shared/types'
+import type { StatsImportRow } from '@shared/statsPack'
 import { GAME_MODES, PLATFORMS } from '@shared/types'
 import { api } from '@/lib/api'
 import { num, timeAgo } from '@/lib/format'
 import { useApp } from '@/lib/store'
-import { PageHeader } from '@/components/Layout'
+import { PageHeader, errorText } from '@/components/Layout'
 
 export function Data() {
   const { crawler, settings, setSettings, patches, data, refreshPatches, mode, statsVersion } = useApp()
@@ -34,7 +35,7 @@ export function Data() {
     : []
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-8">
+    <div className="page-enter mx-auto max-w-6xl p-8">
       <PageHeader title="Data & crawler">
         {running ? (
           <button className="btn btn-ghost" onClick={() => api.crawlerStop()}>
@@ -63,7 +64,7 @@ export function Data() {
       {!settings?.hasApiKey && (
         <div className="panel mb-5 flex items-center gap-3 border-gold/40 p-4 text-sm">
           <Info size={18} className="text-gold" />
-          <span className="flex-1">The crawler needs a (free) Riot API key.</span>
+          <span className="flex-1">The crawler needs a (free) Riot API key – or import a stats file a friend exported.</span>
           <Link to="/settings" className="btn btn-ghost">
             Open settings
           </Link>
@@ -101,7 +102,7 @@ export function Data() {
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-bg-2">
           <div
-            className={`h-full rounded-full bg-gradient-to-r from-accent to-[#4ea3ff] transition-all ${running ? 'animate-pulse' : ''}`}
+            className="h-full rounded-full bg-accent transition-all"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -123,9 +124,11 @@ export function Data() {
         </div>
       </div>
 
+      <ShareData running={running} />
+
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="panel p-5">
-          <h2 className="mb-3 text-sm font-bold tracking-wide text-muted uppercase">Stored patches ({GAME_MODES[mode].label})</h2>
+          <h2 className="mb-3 text-sm font-bold text-muted">Stored patches ({GAME_MODES[mode].label})</h2>
           {patches.length ? (
             <div className="space-y-2">
               {patches.map((patchStats) => (
@@ -154,7 +157,7 @@ export function Data() {
           )}
         </div>
         <div className="panel p-5 text-sm leading-relaxed text-muted">
-          <h2 className="mb-3 text-sm font-bold tracking-wide uppercase">How it works</h2>
+          <h2 className="mb-3 text-sm font-bold">How it works</h2>
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>Fetches the Challenger, Grandmaster and Master players of your region(s).</li>
             <li>Downloads their recent matches incl. timeline (purchase order, skills).</li>
@@ -171,6 +174,82 @@ export function Data() {
           </p>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** What an import did, one line per patch: taken over, or left alone because yours has more matches. */
+function importLines(rows: StatsImportRow[]): string[] {
+  return rows.map((row) => {
+    const what = `${row.patch} ${GAME_MODES[row.mode].label}`
+    return row.decision === 'kept'
+      ? `Kept your own ${what} – it has at least as many matches`
+      : `Imported ${what} (${num(row.matches)} matches)`
+  })
+}
+
+/**
+ * Export everything you crawled as one file, or import a friend's: with it tier lists and builds
+ * work without a Riot API key and without crawling. Nothing is sent anywhere by the app.
+ */
+function ShareData({ running }: { running: boolean }) {
+  const { refreshPatches } = useApp()
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ ok: boolean; lines: string[] } | null>(null)
+  const run = async (work: () => Promise<string[] | null>): Promise<void> => {
+    setBusy(true)
+    try {
+      const lines = await work()
+      // null: the file dialog was cancelled, the last result stays
+      if (lines) setResult({ ok: true, lines })
+    } catch (error) {
+      setResult({ ok: false, lines: [errorText(error)] })
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="panel mb-5 p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="flex-1 text-sm font-bold text-muted">Share your data</h2>
+        <button
+          className="btn btn-ghost"
+          disabled={busy}
+          title="Save every crawled patch as one file you can send to friends"
+          onClick={() =>
+            run(async () => {
+              const saved = await api.exportStats()
+              return saved ? [`Exported ${saved.patches} ${saved.patches === 1 ? 'patch' : 'patches'} (${num(saved.matches)} matches) to ${saved.file}`] : null
+            })
+          }
+        >
+          <Upload size={15} /> Export
+        </button>
+        <button
+          className="btn btn-ghost"
+          disabled={busy || running}
+          title={running ? 'Stop the crawler before importing' : 'Take over the patches of a stats file – no Riot API key needed'}
+          onClick={() =>
+            run(async () => {
+              const rows = await api.importStats()
+              if (!rows) return null
+              await refreshPatches()
+              return importLines(rows)
+            })
+          }
+        >
+          <Download size={15} /> Import
+        </button>
+      </div>
+      {result && (
+        <ul className={`mt-3 space-y-1 text-sm ${result.ok ? 'text-muted' : 'text-loss'}`} role="status">
+          {result.lines.map((line) => (
+            <li key={line} className="break-all">
+              {line}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }

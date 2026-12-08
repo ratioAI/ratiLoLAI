@@ -76,6 +76,7 @@ function setup(options: { busy?: boolean } = {}) {
     store,
     summary: (gameId) => (gameId === GAME ? summary : null),
     results: () => [true, false, true],
+    montage: () => ({ quality: 'discord', format: '16:9', music: 'auto', style: 'tiktok' }),
     exporter: {
       start: (request: ExportRequest) => {
         requests.push(request)
@@ -110,6 +111,9 @@ describe('HighlightService', () => {
     expect(plan.picked).not.toContain(ctx.triple.id)
     expect(plan.title).toBe('Jinx · 14/3/9 · Victory')
     expect(project!.texts[0].text).toBe('JINX · 14/3/9 · VICTORY')
+    // the plan knows how long the finished video is, and how much of each clip it shows
+    expect(plan.seconds).toBeGreaterThan(plan.clips[0].seconds)
+    expect(plan.clips[0]).toMatchObject({ mood: 'triple', seconds: 12.9 })
     // scores are kept for the library, and a second look measures nothing again
     expect(ctx.store.clip(ctx.triple.id)!.highlight).toMatchObject({ tier: expect.any(String), label: 'Triple kill' })
     expect(ctx.store.clip(ctx.death.id)!.highlight).toMatchObject({ label: 'Team fight' })
@@ -125,8 +129,24 @@ describe('HighlightService', () => {
     expect(ctx.requests[0].project.output.preset).toBe('discord')
     await ctx.service.create({ month: '2026-11' })
     expect(ctx.requests[1]).toMatchObject({ standalone: true, title: 'Recap · November 2026' })
-    expect(ctx.requests[1].project.texts[1].text).toMatch(/^3 games · 2 wins · \d highlights?$/)
+    expect(ctx.requests[1].project.texts[1].text).toMatch(/^3 GAMES · 2 WINS · \d HIGHLIGHTS?$/)
     await expect(ctx.service.create({ month: '2026-10' })).rejects.toThrow('No clips in this month.')
+  })
+
+  it('hands the window a draft in the quality, format and style that were asked for', async () => {
+    const ctx = setup()
+    const draft = await ctx.service.draft({ gameId: GAME }, { quality: 'draft', format: '9:16', style: 'clean', music: 'off' })
+    expect(draft).toMatchObject({ clipId: ctx.manual.id, standalone: false, title: 'Highlights · Jinx · 14/3/9 · Victory' })
+    expect(draft.project.output).toMatchObject({ preset: 'hq', height: 480, compat: true })
+    expect(draft.project.crop.aspect).toBe('9:16')
+    expect(draft.project.music).toBeNull()
+    expect(draft.project.sfx).toBeUndefined()
+    // what is not said comes from the saved settings; nonsense is ignored
+    const saved = await ctx.service.draft({ gameId: GAME }, { quality: 'huge' as never })
+    expect(saved.project.output.preset).toBe('discord')
+    // the clips with sound keep the music behind them, at the start and the end only
+    expect(saved.project.music).toMatchObject({ under: true, volume: 0.2 })
+    expect(saved.project.music!.windows!.length).toBeGreaterThan(0)
   })
 
   it('measures nothing while a game or a recording runs, but still scores what it knows', async () => {

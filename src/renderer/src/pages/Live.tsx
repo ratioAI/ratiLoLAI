@@ -1,10 +1,11 @@
 import { liveChampionKey } from '@shared/staticData'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Ban, Eye, Loader2, Radio, Skull, X } from 'lucide-react'
 import type { ChampSelectPlayer, GameMode, ImportResult, LiveGameState, MinimapState, Platform, ScoutResult } from '@shared/types'
 import { PLATFORMS, ROLE_LABELS, statsModeOf } from '@shared/types'
 import { MayhemChampionPanel, useMayhemData, useOwnedAugments } from '@/components/mayhem'
+import { Term } from '@/components/Help'
 import { AugmentFrame } from '@/components/AugmentFrame'
 import { augmentTiersForChampion } from '@shared/mayhem'
 import { api } from '@/lib/api'
@@ -44,7 +45,7 @@ export function Live() {
         {/* the state of the client, as a badge instead of a description line */}
         {(champSelect?.active || live?.active) && (
           <span className="flex items-center gap-2 rounded-full border border-line bg-bg-2 px-3 py-1 text-xs font-semibold text-muted">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-win" />
+            <span className="h-2 w-2 rounded-full bg-win" />
             {champSelect?.active ? 'Champion select' : `In game · ${duration(live!.gameTime)}`}
           </span>
         )}
@@ -66,7 +67,7 @@ export function Live() {
       )}
 
       <section className="panel mt-6 p-5">
-        <h2 className="mb-3 text-sm font-bold tracking-wide text-muted uppercase">Scout a player's game</h2>
+        <h2 className="mb-3 text-sm font-bold text-muted">Scout a player's game</h2>
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(event) => {
@@ -135,7 +136,7 @@ function ChampSelectView() {
               <div className="mb-4 flex items-center gap-4">
                 <ChampIcon id={session.myChampionId} size={64} className="rounded-2xl" tooltip={false} />
                 <div className="flex-1">
-                  <div className="text-xl font-extrabold">{data?.champions[session.myChampionId]?.name}</div>
+                  <div className="text-xl font-bold">{data?.champions[session.myChampionId]?.name}</div>
                   <div className="flex items-center gap-1.5 text-sm text-muted">
                     {session.myRole && <RoleIcon role={session.myRole} size={14} />}
                     {statsMode === 'aram'
@@ -148,8 +149,8 @@ function ChampSelectView() {
               {build ? (
                 <>
                   <div className="mb-4 grid grid-cols-3 gap-2 text-center">
-                    <Mini label="Win rate" value={pct(build.winRate)} color={wrColor(build.winRate)} />
-                    <Mini label="Pick rate" value={pct(build.pickRate)} />
+                    <Mini label={<Term term="winRate">Win rate</Term>} value={pct(build.winRate)} color={wrColor(build.winRate)} />
+                    <Mini label={<Term term="pickRate">Pick rate</Term>} value={pct(build.pickRate)} />
                     <Mini label="Games" value={num(build.games)} />
                   </div>
                   {build.runes[0] && (
@@ -175,7 +176,7 @@ function ChampSelectView() {
                   </div>
                   <div className="flex items-center justify-between">
                     <Link to={`/champion/${session.myChampionId}/${build.role}`} className="text-sm font-semibold text-accent">
-                      Full build →
+                      Full build
                     </Link>
                     <button className="btn btn-primary" disabled={importing} onClick={() => void importNow()}>
                       {importing && <Loader2 size={15} className="animate-spin" />} Import
@@ -217,7 +218,7 @@ function ChampSelectView() {
       </div>
       {session.mode === 'mayhem' && session.myChampionId > 0 && (
         <section className="panel mt-5 p-5">
-          <h2 className="mb-4 text-sm font-bold tracking-wide text-gold uppercase">ARAM: Mayhem – Augments</h2>
+          <h2 className="mb-4 text-sm font-bold text-gold">ARAM: Mayhem – Augments</h2>
           <MayhemChampionPanel championId={session.myChampionId} />
         </section>
       )}
@@ -231,7 +232,7 @@ function TeamColumn({ title, players, enemy = false }: { title: string; players:
   const { data } = useApp()
   return (
     <div className="panel p-5">
-      <h2 className={`mb-3 text-sm font-bold tracking-wide uppercase ${enemy ? 'text-loss' : 'text-accent'}`}>{title}</h2>
+      <h2 className={`mb-3 text-sm font-bold ${enemy ? 'text-[#e08473]' : 'text-[#7fb0de]'}`}>{title}</h2>
       <div className="stagger space-y-2">
         {players.map((player) => (
           <div
@@ -329,12 +330,12 @@ function MapTimers({ gameMode }: { gameMode: string }) {
     ({ 'order-inner': 'Blue inner', 'order-outer': 'Blue outer', 'chaos-outer': 'Red outer', 'chaos-inner': 'Red inner' })[id] ?? id
   return (
     <div className="panel p-4">
-      <h2 className="mb-3 text-sm font-bold text-muted uppercase">Map timers</h2>
+      <h2 className="mb-3 text-sm font-bold text-muted">Map timers</h2>
       <div className="grid grid-cols-2 gap-2 text-sm">
         {timers.relics.map((relic) => (
           <div key={relic.id} className="flex items-center justify-between rounded-lg bg-bg-2 px-2.5 py-1.5">
             <span className="flex items-center gap-1.5">
-              <span className="font-black text-win">+</span>
+              <span className="font-bold text-win">+</span>
               {relicLabel(relic.id)}
             </span>
             <span className="font-bold tabular-nums">
@@ -383,12 +384,9 @@ function LiveScoreboard({ live }: { live: LiveGameState }) {
             <div
               key={team}
               className="tinted rounded-2xl p-4"
-              style={{
-                ['--tint' as string]: teamStyle.color,
-                boxShadow: isMyTeam ? `0 0 24px -10px ${teamStyle.color}` : undefined
-              }}
+              style={{ ['--tint' as string]: teamStyle.color }}
             >
-              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold uppercase" style={{ color: teamStyle.color }}>
+              <h2 className="mb-3 flex items-center gap-2 text-sm font-bold" style={{ color: teamStyle.color }}>
                 {teamStyle.label}
                 {isMyTeam && (
                   <span
@@ -444,7 +442,7 @@ function LiveScoreboard({ live }: { live: LiveGameState }) {
             </div>
           )
         })}
-        <p className="px-1 text-[11px] text-muted">
+        <p className="px-1 text-xs text-muted">
           <span className="font-semibold text-gold">Gold</span> = you · <span className="font-semibold text-[#7cc4ff]">blue</span> = your
           premades. Other players' augments are not shared by the game, so only yours are shown.
         </p>
@@ -453,12 +451,12 @@ function LiveScoreboard({ live }: { live: LiveGameState }) {
         <MapTimers gameMode={live.gameMode} />
         {live.gameMode === 'KIWI' && myChampionId > 0 && (
           <div className="panel p-4">
-            <h2 className="mb-3 text-sm font-bold text-gold uppercase">Augments for {live.activeChampion}</h2>
+            <h2 className="mb-3 text-sm font-bold text-gold">Augments for {live.activeChampion}</h2>
             <MayhemChampionPanel championId={myChampionId} compact />
           </div>
         )}
         <div className="panel p-4">
-          <h2 className="mb-3 text-sm font-bold text-muted uppercase">Events</h2>
+          <h2 className="mb-3 text-sm font-bold text-muted">Events</h2>
           <div className="space-y-2 text-sm">
             {live.events.map((event, i) => (
               <div key={i} className="flex gap-3">
@@ -479,7 +477,7 @@ function ScoutView({ result }: { result: ScoutResult }) {
     <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
       {teams.map((players, teamIndex) => (
         <div key={teamIndex}>
-          <h3 className={`mb-2 text-xs font-bold uppercase ${teamIndex ? 'text-loss' : 'text-accent'}`}>
+          <h3 className={`mb-2 text-xs font-bold ${teamIndex ? 'text-loss' : 'text-accent'}`}>
             {teamIndex ? 'Red team' : 'Blue team'}
           </h3>
           <div className="stagger space-y-1.5">
@@ -519,13 +517,13 @@ function ScoutView({ result }: { result: ScoutResult }) {
   )
 }
 
-function Mini({ label, value, color }: { label: string; value: string; color?: string }) {
+function Mini({ label, value, color }: { label: ReactNode; value: string; color?: string }) {
   return (
     <div className="rounded-xl bg-bg-2 py-2">
       <div className="text-base font-bold" style={{ color }}>
         {value}
       </div>
-      <div className="text-[11px] text-muted">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
     </div>
   )
 }

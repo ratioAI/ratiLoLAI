@@ -24,11 +24,14 @@
  * clip measured by FFmpeg. Clips from before 1.3.3 have none of the game data; they are judged by
  * their kind, their sound and what you did with them.
  *
+ * The score also says what a cutter needs to know: when the kills fell inside the clip, the mood of
+ * the moment (a clutch, a fail, a pentakill …) and the jump cut – the few seconds around each kill
+ * instead of the whole fight. The video itself is put together in @shared/montage.
+ *
  * Pure: the main process (main/recorder/highlights.ts) loads the data, runs FFmpeg and exports.
  */
 import { AUTO_CLIP_TIMING, samePlayer, type AutoClipKind, type FeedEvent } from './recorder'
 import type { CurvePoint } from './summary'
-import { timeline, type EditProject, type ProjectClip, type TextItem, type Transition } from './editProject'
 
 // ---------------------------------------------------------------------------
 // What the recorder keeps of a game
@@ -179,7 +182,32 @@ export interface HighlightScore {
   core: { in: number; out: number }
   /** the climax (seconds inside the clip) – the slow motion goes there; null when unknown */
   peak: number | null
+  /** what the feed says you did, seconds inside the clip (empty when the game's feed is unknown) */
+  moments: { kills: number[]; assists: number[]; deaths: number[] }
+  /** what kind of moment it is: picks the caption and how it is cut */
+  mood: HighlightMood
+  /** the health you won it on (0–1) when it was a clutch, else null */
+  health: number | null
+  /** the jump cut: the stretches that go into a video, in order (seconds inside the clip) */
+  cuts: { in: number; out: number }[]
 }
+
+export type HighlightMood =
+  | 'penta'
+  | 'quadra'
+  | 'triple'
+  | 'double'
+  | 'clutch'
+  | 'winner'
+  | 'comeback'
+  | 'traded'
+  | 'ace'
+  | 'firstBlood'
+  | 'solo'
+  | 'kill'
+  | 'fight'
+  | 'fail'
+  | 'clip'
 
 export const HIGHLIGHT_WEIGHTS = { action: 0.5, hype: 0.2, clutch: 0.15, stakes: 0.15 } as const
 /** How much "you chose this clip" lifts the rest of the way to 100. */
@@ -360,6 +388,78 @@ function fallbackCore(candidate: HighlightCandidate, duration: number): { core: 
 }
 
 const round = (value: number): number => Math.round(value * 100) / 100
+
+/** Seconds of a clip a video shows at most, by how good it is: the best get room, the rest stay short. */
+export const CUT_BUDGET: Record<HighlightTier, number> = { S: 15, A: 11, B: 8, C: 6 }
+/** Around every kill: the seconds before it and after it that are kept. */
+const BEAT_PRE = 2.4
+const BEAT_POST = 1.1
+/** The first kill gets this much more lead (how the fight began), the last this much more tail (the reaction). */
+const BEAT_SETUP = 2
+const BEAT_REACTION = 1.4
+/** While it stays loud after the last kill (friends shouting), the tail may grow up to this. */
+const REACTION_MAX = 4
+/** Two kept stretches closer than this are one: a cut that removes a second only stutters. */
+const BEAT_GAP = 1.5
+const MIN_CUT = 3
+/** A clip whose kills are unknown (no feed) cannot be jump cut: it gets one short stretch that ends soon after its moment. */
+const BLIND_CUT = 8
+const BLIND_BEFORE = 0.72
+/** A fail: the walk into it and the moment itself; the freeze frame comes after. */
+const FAIL_BEFORE = 3.6
+const FAIL_AFTER = 0.25
+
+/**
+ * The jump cut of a clip: instead of the whole fight only the seconds around each beat (a kill, an
+ * assist), joined. Stretches that nearly touch are merged; when the result is longer than `budget`
+ * the long lead goes first, then the earliest beats (the end of a multikill is its point). Without
+ * known beats: the stretch around the climax, or the end of the core.
+ */
+export function jumpCut(input: {
+  duration: number
+  beats: readonly number[]
+  core: { in: number; out: number }
+  peak: number | null
+  budget: number
+  audio?: AudioStats | null
+  baseline?: number | null
+}): { in: number; out: number }[] {
+  const { duration, core, peak, budget } = input
+  const beats = [...input.beats].filter((t) => t >= 0 && t <= duration).sort((a, b) => a - b)
+  if (!beats.length) {
+    const length = Math.min(budget, BLIND_CUT, core.out - core.in)
+    let start = peak !== null ? peak - BLIND_BEFORE * length : core.out - length
+    start = Math.max(core.in, Math.min(start, core.out - length))
+    return [{ in: round(start), out: round(start + length) }]
+  }
+  // how long the reaction after the last beat stays loud
+  let reaction = BEAT_REACTION
+  const audio = input.audio
+  if (audio) {
+    const base = input.baseline ?? audio.median
+    const last = beats[beats.length - 1]
+    while (reaction < REACTION_MAX && (audio.envelope[Math.floor(last + BEAT_POST + reaction)] ?? SILENCE) >= base + BURST) reaction += 0.5
+  }
+  const build = (setup: number): { in: number; out: number }[] => {
+    const windows: { in: number; out: number }[] = []
+    beats.forEach((beat, i) => {
+      const start = Math.max(0, beat - BEAT_PRE - (i === 0 ? setup : 0))
+      const end = Math.min(duration, beat + BEAT_POST + (i === beats.length - 1 ? reaction : 0))
+      const previous = windows[windows.length - 1]
+      if (previous && start - previous.out < BEAT_GAP) previous.out = Math.max(previous.out, end)
+      else windows.push({ in: start, out: end })
+    })
+    return windows
+  }
+  const seconds = (windows: { in: number; out: number }[]): number => windows.reduce((sum, window) => sum + window.out - window.in, 0)
+  let windows = build(BEAT_SETUP)
+  if (seconds(windows) > budget) windows = build(0)
+  while (seconds(windows) > budget && windows.length > 1) windows.shift()
+  if (seconds(windows) > budget) windows[0].in = windows[0].out - budget
+  if (seconds(windows) < MIN_CUT) windows[0].in = Math.max(0, windows[0].in - (MIN_CUT - seconds(windows)))
+  return windows.map((window) => ({ in: round(window.in), out: round(window.out) }))
+}
+
 const plural = (count: number, word: string): string => `${count} ${word}${count === 1 ? '' : 's'}`
 
 /** The score of one clip, with its label, reasons and the part worth showing. */
@@ -419,6 +519,7 @@ export function scoreHighlight(candidate: HighlightCandidate): HighlightScore {
 
   // --- clutch ---
   let clutch: number | null = null
+  let wonOn: number | null = null
   if (moment) {
     const lastKill = moment.myKills.length ? Math.max(...moment.myKills) : null
     const survived = lastKill !== null && !moment.myDeaths.some((t) => t >= lastKill - 0.5)
@@ -429,11 +530,14 @@ export function scoreHighlight(candidate: HighlightCandidate): HighlightScore {
     // each one makes it more of a clutch, none alone makes it a perfect one
     clutch = 1 - (1 - lowHealth) * (1 - solo) * (1 - lived)
     if (lowHealth) reasons.push(`won it on ${Math.round(low! * 100)} % health`)
+    if (lowHealth) wonOn = low
     if (lowHealth && streak < 5) label = `Clutch ${label.toLowerCase()}`
   }
 
   // --- stakes ---
   let stakes: number | null = null
+  let decided = false
+  let comeback = false
   const game = candidate.game
   if (game && candidate.gameStart !== null) {
     const at = moment?.streak?.t ?? (moment?.myKills.length ? Math.max(...moment.myKills) : null) ?? moment?.ace ?? (from + to) / 2
@@ -452,6 +556,8 @@ export function scoreHighlight(candidate: HighlightCandidate): HighlightScore {
     }
     stakes = clamp01(0.4 * behind + 0.35 * swing + 0.45 * decisive)
     if (decisive) reasons.push('the fight that ended the game')
+    decided = !!decisive && action >= 0.5
+    comeback = behind >= 0.5 && action >= 0.5
     if (decisive && streak < 5 && action >= 0.5) label = `Game-winning ${label.toLowerCase()}`
     else if (behind >= 0.5 && action >= 0.5 && !label.startsWith('Clutch')) label = `Comeback ${label.toLowerCase()}`
   }
@@ -510,7 +616,83 @@ export function scoreHighlight(candidate: HighlightCandidate): HighlightScore {
     core = fallback.core
     peak = fallback.peak
   }
-  return { clipId: candidate.clipId, score: Math.round(score), tier: tierOf(score), label, reasons, parts, core, peak }
+  // --- the mood and the jump cut ---
+  const tier = tierOf(score)
+  const kills = moment?.myKills.map((t) => round(t - from)) ?? []
+  const assists = moment?.myAssists.map((t) => round(t - from)) ?? []
+  const deaths = moment?.myDeaths.map((t) => round(t - from)) ?? []
+  const failed = deaths.length > 0 && !kills.length && !assists.length
+  const lastKill = kills.length ? Math.max(...kills) : null
+  const traded = lastKill !== null && deaths.some((t) => t > lastKill - 0.5 && t <= lastKill + 5)
+  const kindMood: Record<string, HighlightMood> = {
+    'auto:penta': 'penta',
+    'auto:quadra': 'quadra',
+    'auto:triple': 'triple',
+    'auto:ace': 'ace',
+    'auto:firstBlood': 'firstBlood',
+    'auto:death': 'fail'
+  }
+  const mood: HighlightMood = !moment
+    ? (kindMood[candidate.kind] ?? 'clip')
+    : failed
+      ? 'fail'
+      : streak >= 5
+        ? 'penta'
+        : streak === 4
+          ? 'quadra'
+          : wonOn !== null
+            ? 'clutch'
+            : decided
+              ? 'winner'
+              : comeback
+                ? 'comeback'
+                : streak === 3
+                  ? 'triple'
+                  : traded
+                    ? 'traded'
+                    : streak === 2
+                      ? 'double'
+                      : moment.ace !== null
+                        ? 'ace'
+                        : moment.firstBlood !== null
+                          ? 'firstBlood'
+                          : moment.soloKills
+                            ? 'solo'
+                            : kills.length
+                              ? 'kill'
+                              : assists.length
+                                ? 'fight'
+                                : (kindMood[candidate.kind] ?? 'clip')
+  let cuts: { in: number; out: number }[]
+  if (failed) {
+    const death = Math.max(...deaths)
+    cuts = [{ in: round(Math.max(0, death - FAIL_BEFORE)), out: round(Math.min(duration, death + FAIL_AFTER)) }]
+  } else {
+    const ace = moment && moment.ace !== null ? [moment.ace - from] : []
+    cuts = jumpCut({
+      duration,
+      beats: kills.length ? [...kills, ...ace] : [...assists, ...ace],
+      core,
+      peak,
+      budget: CUT_BUDGET[tier],
+      audio: candidate.audio,
+      baseline: candidate.baseline
+    })
+  }
+  return {
+    clipId: candidate.clipId,
+    score: Math.round(score),
+    tier,
+    label,
+    reasons,
+    parts,
+    core,
+    peak,
+    moments: { kills, assists, deaths },
+    mood,
+    health: wonOn,
+    cuts
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -521,21 +703,25 @@ export type ReelKind = 'game' | 'month'
 
 export interface ReelOptions {
   kind: ReelKind
-  /** length of the video (without the slow motion), seconds */
+  /** length of the clips' cuts (slow motion, freeze frames and the hook come on top), seconds */
   maxSeconds: number
   maxClips: number
   /** clips below this score are left out (the best one is kept down to MIN_ANY) */
   minScore: number
   /** month: at most this many clips of one game */
   perGame: number
+  /** how many fails (you went down and that was all) may join the good clips, for a laugh */
+  fails: number
 }
 
-export const REEL_GAME: ReelOptions = { kind: 'game', maxSeconds: 75, maxClips: 6, minScore: 35, perGame: 99 }
-export const REEL_MONTH: ReelOptions = { kind: 'month', maxSeconds: 150, maxClips: 10, minScore: 50, perGame: 2 }
+export const REEL_GAME: ReelOptions = { kind: 'game', maxSeconds: 48, maxClips: 7, minScore: 35, perGame: 99, fails: 1 }
+export const REEL_MONTH: ReelOptions = { kind: 'month', maxSeconds: 85, maxClips: 10, minScore: 50, perGame: 2, fails: 2 }
 /** Below this not even the best clip makes a video. */
 export const MIN_ANY = 20
 /** Each further clip of the same champion counts this much less in a recap (variety). */
 const SAME_CHAMPION = 0.9
+/** … and each further clip of the same kind of moment this much less (ten aces in a row are one long ace). */
+const SAME_MOOD = 0.94
 
 /** What picking needs to know about a clip besides its score. */
 export interface ReelClip {
@@ -556,13 +742,16 @@ function sameMoment(a: ReelClip, b: ReelClip): boolean {
   return overlap > 0.4 * Math.min(a.endMs - a.startMs, b.endMs - b.startMs)
 }
 
-const coreSeconds = (clip: ReelClip): number => clip.score.core.out - clip.score.core.in
+/** Seconds of a clip that go into a video (its jump cut). */
+export const cutSeconds = (score: Pick<HighlightScore, 'cuts'>): number => score.cuts.reduce((sum, cut) => sum + cut.out - cut.in, 0)
+const coreSeconds = (clip: ReelClip): number => cutSeconds(clip.score)
 
 /**
  * The clips for a video, in the order they play. One clip per moment (the better of two that show
  * the same fight), best first until the length is used up; a recap takes at most `perGame` clips
- * of a game and favours variety of champions. A game's video plays in the order it happened; a
- * recap opens with its second-best clip, rises and ends on the best.
+ * of a game and favours variety of champions. With at least two good clips a fail or two may join
+ * them (the loudest first: the ones that got a reaction). A game's video plays in the order it
+ * happened; a recap opens with its second-best clip, rises and ends on the best, the fails in between.
  */
 export function pickHighlights(clips: readonly ReelClip[], options: ReelOptions): ReelClip[] {
   const ranked = [...clips].sort((a, b) => b.score.score - a.score.score || b.createdAt - a.createdAt)
@@ -578,7 +767,8 @@ export function pickHighlights(clips: readonly ReelClip[], options: ReelOptions)
       clip.score.score *
       (options.kind === 'month' && clip.championId !== null
         ? SAME_CHAMPION ** picked.filter((other) => other.championId === clip.championId).length
-        : 1)
+        : 1) *
+      (options.kind === 'month' ? SAME_MOOD ** picked.filter((other) => other.score.mood === clip.score.mood).length : 1)
     pool.sort((a, b) => value(b) - value(a))
     const next = pool.shift()!
     const floor = picked.length ? options.minScore : Math.min(options.minScore, MIN_ANY)
@@ -593,115 +783,30 @@ export function pickHighlights(clips: readonly ReelClip[], options: ReelOptions)
     picked.push(next)
     seconds += coreSeconds(next)
   }
-  if (options.kind === 'game') return picked.sort((a, b) => a.startMs - b.startMs || a.createdAt - b.createdAt)
+  // comic relief: fails that were not good enough on their own
+  const fails: ReelClip[] = []
+  if (picked.length >= 2)
+    for (const clip of [...unique]
+      .filter((other) => other.score.mood === 'fail' && !picked.includes(other))
+      .sort((a, b) => (b.score.parts.hype ?? 0) - (a.score.parts.hype ?? 0) || b.score.score - a.score.score)) {
+      if (fails.length >= options.fails) break
+      if (options.kind === 'month' && clip.gameId !== null && [...picked, ...fails].filter((other) => other.gameId === clip.gameId).length >= options.perGame)
+        continue
+      fails.push(clip)
+    }
+  if (options.kind === 'game') return [...picked, ...fails].sort((a, b) => a.startMs - b.startMs || a.createdAt - b.createdAt)
   // recap: rising to the best, opened by the second best
   const rising = [...picked].sort((a, b) => a.score.score - b.score.score)
   if (rising.length >= 3) rising.unshift(rising.splice(rising.length - 2, 1)[0])
+  // the fails spread over the middle: never the opener, never the finale
+  fails.forEach((clip, i) => {
+    const at = Math.round(((i + 1) * rising.length) / (fails.length + 1))
+    rising.splice(Math.max(1, Math.min(rising.length - 1, at + i)), 0, clip)
+  })
   return rising
 }
 
-// ---------------------------------------------------------------------------
-// The video
-// ---------------------------------------------------------------------------
-
-export interface ReelText {
-  /** big line at the start, e.g. "JINX · 14/3/9 · VICTORY" or "NOVEMBER 2026" */
-  title: string
-  /** smaller line under it */
-  subtitle?: string
-}
-
-/** Slow motion around the climax of the best clip: from this long before to this long after it. */
-const SLOW_BEFORE = 1.2
-const SLOW_AFTER = 0.6
-const TITLE_SECONDS = 2.8
-const LABEL_SECONDS = 2.2
-
-/**
- * The editor project of a highlight video: the core of each clip in a row, joined by fades (a
- * recap alternates glitch and fade), the best S-tier moment in half speed, a title at the start
- * and each clip's label as it begins. Exported for Discord by default; it can be opened in the
- * editor like any other project.
- */
-export function buildHighlightProject(picked: readonly ReelClip[], kind: ReelKind, text: ReelText): EditProject | null {
-  if (!picked.length) return null
-  const best = picked.reduce((top, clip) => (clip.score.score > top.score.score ? clip : top), picked[0])
-  const clips: ProjectClip[] = []
-  const transitions: Transition[] = []
-  /** index of the first part of each picked clip */
-  const firstPart: number[] = []
-  picked.forEach((clip, i) => {
-    const { core, peak } = clip.score
-    if (i > 0) transitions.push(kind === 'month' && i % 2 === 1 ? 'glitch' : 'fade')
-    firstPart.push(clips.length)
-    const slow =
-      clip === best &&
-      clip.score.tier === 'S' &&
-      peak !== null &&
-      peak - SLOW_BEFORE - core.in >= 1 &&
-      core.out - (peak + SLOW_AFTER) >= 0.5
-    if (slow) {
-      clips.push({ clipId: clip.score.clipId, in: core.in, out: round(peak! - SLOW_BEFORE), speed: 1 })
-      clips.push({ clipId: clip.score.clipId, in: round(peak! - SLOW_BEFORE), out: round(peak! + SLOW_AFTER), speed: 0.5 })
-      clips.push({ clipId: clip.score.clipId, in: round(peak! + SLOW_AFTER), out: core.out, speed: 1 })
-      transitions.push('cut', 'cut')
-    } else clips.push({ clipId: clip.score.clipId, in: core.in, out: core.out, speed: 1 })
-  })
-  const parts = timeline({ clips, transitions })
-  const texts: TextItem[] = [
-    { id: 'title', kind: 'box', text: text.title, x: 0.5, y: 0.42, size: 0.085, color: '#ffffff', start: 0, end: TITLE_SECONDS, fade: 0.4 }
-  ]
-  if (text.subtitle)
-    texts.push({
-      id: 'subtitle',
-      kind: 'box',
-      text: text.subtitle,
-      x: 0.5,
-      y: 0.53,
-      size: 0.042,
-      color: '#f2c14e',
-      start: 0.2,
-      end: TITLE_SECONDS,
-      fade: 0.4
-    })
-  picked.forEach((clip, i) => {
-    const label = clip.score.label
-    if (!label || label === 'Clip' || label === 'Bookmark') return
-    // the first clip's label waits for the title to go
-    const start = i === 0 ? TITLE_SECONDS + 0.2 : parts[firstPart[i]].start + parts[firstPart[i]].overlap
-    const end = Math.min(start + LABEL_SECONDS, parts[firstPart[i]].end)
-    if (end - start < 1) return
-    texts.push({
-      id: `label-${i}`,
-      kind: 'box',
-      text: label.toUpperCase(),
-      x: 0.5,
-      y: 0.84,
-      size: 0.06,
-      color: '#ffffff',
-      start: round(start),
-      end: round(end),
-      fade: 0.3
-    })
-  })
-  return {
-    version: 1,
-    clips,
-    crop: { aspect: '16:9', x: 0.5, y: 0.5 },
-    texts,
-    stickers: [],
-    overlays: { stats: null },
-    // a recap gets a built-in loop under the game's sound; a game's video keeps only its own sound
-    music:
-      kind === 'month'
-        ? { file: 'builtin:pentakill-rush', name: 'Pentakill Rush', offset: 0, volume: 0.35, duck: false, fadeIn: 1, fadeOut: 2.5 }
-        : null,
-    transitions,
-    output: { preset: 'discord', targetMb: 20, gifFps: 15, gifWidth: 480 }
-  }
-}
-
-/** Length of the picked clips' cores, seconds. */
+/** Length of the picked clips' cuts, seconds. */
 export const reelSeconds = (picked: readonly ReelClip[]): number => round(picked.reduce((sum, clip) => sum + coreSeconds(clip), 0))
 
 // ---------------------------------------------------------------------------
@@ -717,8 +822,11 @@ export interface HighlightPlanClip {
   tier: HighlightTier
   label: string
   reasons: string[]
-  /** the part that goes into the video, seconds inside the clip */
+  /** the stretch worth showing, seconds inside the clip */
   core: { in: number; out: number }
+  /** seconds of it that go into the video (its jump cut) */
+  seconds: number
+  mood: HighlightMood
   picked: boolean
 }
 
@@ -731,7 +839,7 @@ export interface HighlightPlan {
   clips: HighlightPlanClip[]
   /** the clips of the video in the order they play */
   picked: number[]
-  /** length of the video, seconds (the slow motion adds a little) */
+  /** length of the video, seconds */
   seconds: number
   /** why there is no video, null when there is one */
   empty: string | null

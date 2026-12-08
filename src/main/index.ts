@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { copyFile, readFile, writeFile } from 'node:fs/promises'
+import { copyFile, readFile, stat, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { basename, extname } from 'node:path'
 import { join } from 'node:path'
@@ -23,6 +23,8 @@ import type {
   PlayerHistory
 } from '@shared/types'
 import { toEncounter } from '@shared/encounters'
+import { buildStatsPack, parseStatsPack, statsPackFileName } from '@shared/statsPack'
+import { recapView } from '@shared/recap'
 import { GAME_MODES, PLATFORMS, QUEUE_IDS } from '@shared/types'
 import { buildChampionView, buildTierList } from '@shared/analysis'
 import { Crawler } from './crawler/crawler'
@@ -74,6 +76,7 @@ import { run as runProgram } from './recorder/ffmpeg'
 import { ClipSharer } from './recorder/share'
 import { HighlightService } from './recorder/highlights'
 import type { HighlightScope } from '@shared/highlights'
+import type { MontageSettings } from '@shared/recorder'
 import { quips as gameQuips } from '@shared/quips'
 import { newProject } from '@shared/editProject'
 import { normalizeProject, type EditProject } from '@shared/editProject'
@@ -526,6 +529,8 @@ function initAutoUpdate(): void {
 // --- Statistics helpers ---
 
 /** Tier lists per "mode:patch", valid as long as the stats' updatedAt matches. */
+/** A stats pack is a few megabytes; more than this is not read into memory. */
+const MAX_STATS_PACK_BYTES = 64 * 1024 * 1024
 const tierCache = new Map<string, { at: number; list: TierEntry[] }>()
 
 function assertMode(mode: unknown): GameMode {
@@ -676,6 +681,8 @@ const highlights = new HighlightService({
       .list()
       .filter((game) => game.createdAt >= from && game.createdAt < to)
       .map((game) => game.win),
+  montage: () => settings.get().recorder.montage,
+  uploadLimitMb: () => settings.get().discord.uploadLimitMb,
   exporter,
   busy: () => inGame || recorder.recording,
   championName: async (id) => (await ddragon.get().catch(() => null))?.champions[id]?.name ?? null,
@@ -691,6 +698,11 @@ function toScope(raw: unknown): HighlightScope {
   if (scope && Number.isInteger(scope.gameId)) return { gameId: Number(scope.gameId) }
   if (scope && typeof scope.month === 'string' && /^\d{4}-\d{2}$/.test(scope.month)) return { month: scope.month }
   throw new Error('Unknown highlight scope.')
+}
+
+/** Montage options from the window: only what is one of the known values counts, the rest comes from the settings. */
+function toMontage(raw: unknown): Partial<MontageSettings> | undefined {
+  return raw && typeof raw === 'object' ? (raw as Partial<MontageSettings>) : undefined
 }
 
 // --- Sharing clips through the Discord webhook ---
@@ -1083,8 +1095,8 @@ function registerIpc(): void {
   })
   handle('mediaUrl', (path: string) => registerMedia(String(path)))
   handle('exportStart', (request: ExportRequest) => exporter.start(request))
-  handle('highlightPlan', async (scope: unknown) => (await highlights.plan(toScope(scope))).plan)
-  handle('createHighlightVideo', (scope: unknown) => highlights.create(toScope(scope)))
+  handle('highlightPlan', async (scope: unknown, options: unknown) => (await highlights.plan(toScope(scope), toMontage(options))).plan)
+  handle('highlightDraft', (scope: unknown, options: unknown) => highlights.draft(toScope(scope), toMontage(options)))
   handle('exportCancel', () => exporter.cancel())
   handle('exportStatus', () => exporter.status())
   handle('shareClipToDiscord', (id: number, options?: { quip?: boolean; again?: boolean }) =>
@@ -1136,6 +1148,40 @@ function registerIpc(): void {
     await store.reset(patch, checkedMode)
     tierCache.delete(`${checkedMode}:${patch}`)
     emit('statsUpdated', { patch, mode: checkedMode })
+  })
+  handle('exportStats', async () => {
+    const pack = buildStatsPack(await store.exportAll(), app.getVersion(), Date.now())
+    if (!pack.entries.length) throw new Error('Nothing to export yet – crawl some games first')
+    const options = {
+      title: 'Export your stats',
+      defaultPath: join(app.getPath('downloads'), statsPackFileName(pack.createdAt)),
+      filters: [{ name: 'ratioAI stats', extensions: ['json'] }]
+    }
+    const result = mainWindow ? await dialog.showSaveDialog(mainWindow, options) : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) return null
+    await writeFile(result.filePath, JSON.stringify(pack))
+    return { file: result.filePath, patches: pack.entries.length, matches: pack.entries.reduce((sum, entry) => sum + entry.stats.matches, 0) }
+  })
+  handle('importStats', async () => {
+    if (crawler.getStatus().running) throw new Error('Stop the crawler before importing')
+    const options = {
+      title: 'Import a stats file',
+      properties: ['openFile'] as 'openFile'[],
+      filters: [{ name: 'ratioAI stats', extensions: ['json'] }]
+    }
+    const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
+    if (result.canceled || !result.filePaths[0]) return null
+    if ((await stat(result.filePaths[0])).size > MAX_STATS_PACK_BYTES) throw new Error('File is too large')
+    const pack = parseStatsPack(await readFile(result.filePaths[0], 'utf8'))
+    // the crawler may have been started while the dialog was open
+    if (crawler.getStatus().running) throw new Error('Stop the crawler before importing')
+    const rows = await store.importPack(pack)
+    for (const row of rows) {
+      if (row.decision === 'kept') continue
+      tierCache.delete(`${row.mode}:${row.patch}`)
+      emit('statsUpdated', { patch: row.patch, mode: row.mode })
+    }
+    return rows
   })
   handle('clientStatus', () => lcu.getStatus())
   handle('champSelect', () => lcu.getChampSelect())
@@ -1194,6 +1240,7 @@ function registerIpc(): void {
     return filled
   })
   handle('getLeaderboard', () => games.leaderboard())
+  handle('getRecap', (year?: number, month?: number) => recapView(games.all(), Number(year), Number(month)))
   handle('getAchievements', () => achievements.list())
   handle('markAchievementsSeen', (ids: string[]) => achievements.store.markSeen(Array.isArray(ids) ? ids.map(String) : []))
   handle('recordFlight', async (variant: string, seed: number) => {
@@ -1280,7 +1327,7 @@ function createWindow(): void {
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       nodeIntegration: false
     }
   })

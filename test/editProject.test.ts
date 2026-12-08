@@ -197,6 +197,26 @@ describe('export plans', () => {
     expect(estimateExportMb(project, plan(60))).toBeGreaterThan(19)
   })
 
+  it('a height makes the export smaller or larger: 480p is a quick draft, Discord takes it as an upper bound', () => {
+    const project = newProject(1, 30)
+    const hq = (height: 480 | 720 | 1080 | 1440) => planExport(project, { ...DEFAULT_EXPORT, preset: 'hq', height })
+    expect(hq(480)).toMatchObject({ width: 854, height: 480, fps: 30, quality: 'compact', audioKbps: 128 })
+    expect(hq(720)).toMatchObject({ width: 1280, height: 720, fps: 60, quality: 'high' })
+    expect(hq(1440)).toMatchObject({ width: 2560, height: 1440, fps: 60, quality: 'original' })
+    expect(planExport({ ...project, crop: { aspect: '9:16', x: 0.5, y: 0.5 } }, { ...DEFAULT_EXPORT, preset: 'hq', height: 720 })).toMatchObject({ width: 720, height: 1280 })
+    // 20 s fit 1080p into 20 MB, but 720p was asked for; a height above what fits changes nothing
+    expect(planExport(newProject(1, 20), { ...DEFAULT_EXPORT, height: 720 })).toMatchObject({ width: 1280, height: 720, fps: 60 })
+    expect(planExport(newProject(1, 180), { ...DEFAULT_EXPORT, height: 1440 })).toMatchObject({ width: 854, height: 480 })
+    expect(planExport(newProject(1, 20), { ...DEFAULT_EXPORT, height: 480 })).toMatchObject({ height: 480, fps: 30 })
+    // the encoder gets the quality of the height
+    const args = ffmpegExportArgs(project, hq(480), files, encoderById('h264_nvenc'))
+    expect(args.slice(args.indexOf('-cq'), args.indexOf('-cq') + 2)).toEqual(['-cq', '26'])
+    // … and a ceiling, so a fight full of effects does not make a huge file; without a height nothing changes
+    expect(args.join(' ')).toContain('-maxrate 1500k -bufsize 3000k')
+    expect(hq(1080).maxKbps).toBe(10_000)
+    expect(ffmpegExportArgs(project, planExport(project, { ...DEFAULT_EXPORT, preset: 'hq' }), files, encoderById('h264_nvenc'))).not.toContain('-maxrate')
+  })
+
   it('the other presets', () => {
     const project = newProject(1, 30)
     expect(planExport(project, { ...DEFAULT_EXPORT, preset: 'hq' })).toMatchObject({ width: 1920, height: 1080, videoKbps: null, container: 'mp4' })
@@ -223,6 +243,80 @@ describe('ffmpegExportArgs', () => {
     expect(args).toMatchSnapshot()
     expect(args.join(' ')).toContain(`-b:v ${plan.videoKbps}k`)
     expect(args.join(' ')).toContain('-movflags +faststart')
+  })
+
+  it('a cutter project: jump cuts from one input, zoom, freeze frame, flash, pop text, sound effects, music behind the clips', () => {
+    const project = normalizeProject({
+      ...newProject(1, 20),
+      clips: [
+        { clipId: 1, in: 2, out: 5, speed: 1, fx: { punch: 0.12, flash: true } },
+        { clipId: 1, in: 8, out: 10, speed: 0.5, fx: { zoom: 1.08, push: 0.08 }, volume: 0.35 },
+        { clipId: 1, in: 10, out: 12, speed: 1, fx: { shake: 0.01, freeze: 1.5, freezeGray: true, fadeOut: 0.5 } },
+        { clipId: 2, in: 0, out: 4, speed: 1 }
+      ],
+      transitions: ['cut', 'cut', 'whip'],
+      texts: [{ id: 'box', kind: 'box', text: 'TACTICAL FEED', x: 0.5, y: 0.3, size: 0.09, color: '#f2c14e', start: 9, end: 10.5, fade: 0.2, pop: true }],
+      music: { file: 'C:/music/song.mp3', name: 'song', offset: 0, volume: 0.2, duck: false, fadeIn: 0, fadeOut: 1, under: true, windows: [[0, 3], [10, 14]] },
+      sfx: [
+        { id: 'a', kind: 'boom', at: 7, volume: 0.8 },
+        { id: 'b', kind: 'whoosh', at: 12.4, volume: 0.5 },
+        { id: 'c', kind: 'fail', at: 400, volume: 0.5 }
+      ],
+      mix: { normalize: true }
+    })!
+    // the freeze frame counts: 3 + 4 + (2 + 1.5) + 4 − the whip's overlap
+    expect(projectDuration(project)).toBeCloseTo(14.3, 5)
+    const { inputs, graph, video, audio } = buildFilterGraph(project, planExport(project, { ...DEFAULT_EXPORT, preset: 'hq', height: 720 }), files)
+    const all = graph.join(';')
+    // three parts of clip 1 are read once and split; clip 2 and the music are the other inputs
+    expect(inputs).toEqual([
+      ['-ss', '2', '-t', '10.5', '-i', 'C:/clips/a.mp4'],
+      ['-ss', '0', '-t', '4.5', '-i', 'C:/clips/b.mp4'],
+      ['-stream_loop', '-1', '-ss', '0', '-i', 'C:/music/song.mp3']
+    ])
+    expect(graph[0]).toBe('[0:v]split=3[sv0][sv1][sv2]')
+    expect(graph[1]).toBe('[0:a]asplit=3[sa0][sa1][sa2]')
+    expect(all).toContain('[sv1]trim=start=6:end=8,setpts=(PTS-STARTPTS)/0.5,fps=60,')
+    expect(all).toContain("zoompan=z='1+0+0.12*exp(-on/60*9)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s=1280x720:fps=60,setsar=1,fade=t=in:st=0:d=0.2:color=white,")
+    expect(all).toContain("zoompan=z='1+0.08+0.08*on/240'")
+    expect(all).toContain("tpad=stop_mode=clone:stop_duration=1.5,hue=s=0:enable='gte(t,2)',fade=t=out:st=3:d=0.5,format=yuv420p")
+    expect(all).toContain('atempo=0.5,aresample=48000,aformat=channel_layouts=stereo,volume=0.35[a1]')
+    expect(all).toContain('apad=pad_dur=1.5,afade=t=out:st=3:d=0.5[a2]')
+    expect(all).toContain('xfade=transition=hblur:duration=0.2:offset=10.3')
+    // the text pops: large at first, centred on its block, fading only at the end
+    expect(all).toContain("fontsize='65*(1+0.55*exp(-13*max(t-9,0)))'")
+    expect(all).toContain(":alpha='max(0,min(1,(10.5-t)/0.2))'")
+    // whatever was drawn on top, the file is 4:2:0
+    expect(graph).toContain(`[vt0]format=yuv420p[vout]`)
+    expect(video).toBe('vout')
+    // music only in its windows, pushed down by the clips' sound; effects at their moments; one loudness at the end
+    expect(all).toContain("volume='0.2*max(clip(min((t-0)/0.6,(3-t)/0.6),0,1),clip(min((t-10)/0.6,(14-t)/0.6),0,1))':eval=frame")
+    expect(all).toContain('[aj3]asplit=2[game][gamekey];[mus][gamekey]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[musmix]')
+    expect(all).toContain('volume=0.8,adelay=7000:all=1[sfx0]')
+    // a whoosh peaks at its moment, so it starts a little earlier; an effect after the end is left out
+    expect(all).toContain('volume=0.5,adelay=12120:all=1[sfx1]')
+    expect(all).not.toContain('[sfx2]')
+    expect(all).toContain('[game][musmix][sfx0][sfx1]amix=inputs=4:duration=first:normalize=0[amix]')
+    expect(graph[graph.length - 1]).toBe('[amix]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.94:level=0[amaster]')
+    expect(audio).toBe('amaster')
+  })
+
+  it('keeps effects within bounds, drops what it does not know and splits them with their part', () => {
+    const project = normalizeProject({
+      ...newProject(1, 20),
+      clips: [{ clipId: 1, in: 0, out: 10, speed: 1, fx: { zoom: 9, punch: -1, shake: 1, freeze: 2, freezeGray: true, flash: true }, volume: 7 }],
+      sfx: [{ id: 'x', kind: 'laser' as never, at: 1, volume: 1 }],
+      music: { file: 'a.mp3', name: 'a', offset: 0, volume: 0.5, duck: true, fadeIn: 0, fadeOut: 0, windows: [[5, 2]] }
+    })!
+    expect(project.clips[0]).toEqual({ clipId: 1, in: 0, out: 10, speed: 1, fx: { zoom: 2, shake: 0.05, flash: true, freeze: 2, freezeGray: true } })
+    expect(project.sfx).toBeUndefined()
+    expect(project.music!.windows).toBeUndefined()
+    // during the freeze the clip stands on the part's last picture
+    expect(partAt(project, 11)!.clipTime).toBe(10)
+    const split = splitAt(project, 4)
+    expect(split.clips[0].fx).toEqual({ zoom: 2, shake: 0.05, flash: true })
+    expect(split.clips[1].fx).toEqual({ zoom: 2, freeze: 2, freezeGray: true })
+    expect(projectDuration(split)).toBe(12)
   })
 
   it('9:16 short: crops instead of squeezing', () => {

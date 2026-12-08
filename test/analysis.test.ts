@@ -96,6 +96,25 @@ describe('buildChampionView', () => {
   it('returns null for unknown champions', () => {
     expect(buildChampionView(statsWith([]), 99, undefined, [])).toBeNull()
   })
+
+  it('collects every completed item from all six slots for the item set', () => {
+    const stats = statsWith([[1, 'TOP', 100, 50]])
+    const slots = stats.champions['1:TOP'].slots
+    slots[0]['3078'] = { g: 30, w: 18 }
+    slots[1]['3078'] = { g: 10, w: 4 }
+    slots[2]['3053'] = { g: 25, w: 15 }
+    // a defensive item only ever bought first, never as 4th–6th item
+    slots[0]['3143'] = { g: 3, w: 2 }
+    slots[5]['6333'] = { g: 8, w: 5 }
+    const view = buildChampionView(stats, 1, undefined, [])!
+    expect(view.items.map((option) => [option.value, option.g])).toEqual([
+      [3078, 40],
+      [3053, 25],
+      [6333, 8],
+      [3143, 3]
+    ])
+    expect(view.late.flat().map((option) => option.value)).toEqual([6333])
+  })
 })
 
 describe('ARAM tier list', () => {

@@ -48,7 +48,7 @@ export function Mayhem() {
           <div className="mb-4 flex items-center gap-3">
             <ChampIcon id={championId} size={48} tooltip={false} />
             <div className="flex-1">
-              <div className="text-lg font-extrabold">{statics?.champions[championId]?.name}</div>
+              <div className="text-lg font-bold">{statics?.champions[championId]?.name}</div>
               <div className="text-xs text-muted">
                 {pickedChampionId ? 'selected' : currentChampionId ? 'your current champion' : 'example – pick a champion'}
               </div>
@@ -116,7 +116,7 @@ function AugmentBrowser() {
   return (
     <section className="panel p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-bold tracking-wide text-muted uppercase">All augments by popularity</h2>
+        <h2 className="text-sm font-bold text-muted">All augments by popularity</h2>
         <input className="input w-44" placeholder="Search …" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>
       <div className="mb-3 flex gap-1.5">
@@ -185,7 +185,7 @@ function PersonalStats({ connected }: { connected: boolean }) {
   return (
     <section className="panel p-5">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-bold tracking-wide text-muted uppercase">Your Mayhem games</h2>
+        <h2 className="text-sm font-bold text-muted">Your Mayhem games</h2>
         <button className="btn btn-ghost" disabled={!connected || busy} onClick={load}>
           <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> {stats ? 'Refresh' : 'Load'}
         </button>
@@ -196,7 +196,7 @@ function PersonalStats({ connected }: { connected: boolean }) {
       {stats && stats.games > 0 && (
         <>
           <div className="mb-4 flex items-baseline gap-3">
-            <span className="text-2xl font-extrabold" style={{ color: wrColor(stats.wins / stats.games) }}>
+            <span className="text-2xl font-bold" style={{ color: wrColor(stats.wins / stats.games) }}>
               {pct(stats.wins / stats.games, 0)}
             </span>
             <span className="text-sm text-muted">
@@ -217,7 +217,7 @@ function PersonalStats({ connected }: { connected: boolean }) {
           <div className="space-y-1.5">
             {stats.recent.slice(0, 6).map((game) => (
               <div key={game.gameId} className="flex items-center gap-2 rounded-lg bg-bg-2 p-1.5">
-                <span className={`h-8 w-1 rounded-full ${game.win ? 'bg-win' : 'bg-loss'}`} />
+                <span className={`w-4 text-center text-xs font-bold ${game.win ? 'text-win' : 'text-loss'}`}>{game.win ? 'W' : 'L'}</span>
                 <ChampIcon id={game.championId} size={30} />
                 <div className="flex gap-1">
                   {game.augments.map((id) => (

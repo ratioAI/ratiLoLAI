@@ -47,7 +47,7 @@ class OverlayWindow {
       show: false,
       backgroundColor: '#00000000',
       title: `ratioAI ${this.part}`,
-      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: false, nodeIntegration: false }
+      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: true, nodeIntegration: false }
     })
     win.setAlwaysOnTop(true, 'screen-saver')
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
