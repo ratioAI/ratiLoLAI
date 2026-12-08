@@ -125,8 +125,7 @@ p {
    colour. Never put a see-through gradient straight on the page – the background shows through
    the text. Set --tint to the colour. */
 .tinted {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), var(--color-panel);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), var(--color-panel);
   border: 1px solid color-mix(in srgb, var(--tint) 50%, transparent);
   box-shadow: 0 10px 40px -12px rgb(0 0 0 / 0.6);
 }
@@ -890,26 +889,63 @@ html.entrances .stagger > :nth-child(n + 12) {
     opacity: 1;
   }
 }
-@keyframes recap-intro-card {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+/* the recap story (components/RecapStory.tsx): one slide per screen, scrolling snaps to the next */
+.recap-story {
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
 }
-.recap-intro-card {
-  border: 1px solid rgb(242 193 78 / 0.35);
-  border-radius: 22px;
-  background: rgb(10 7 18 / 0.72);
-  backdrop-filter: blur(10px);
-  box-shadow:
-    0 0 60px -18px rgb(242 193 78 / 0.55),
-    0 24px 60px -30px rgb(0 0 0 / 0.9);
-  animation: recap-intro-card 0.45s ease-out;
+.recap-story::-webkit-scrollbar {
+  display: none;
 }
+.recap-slide {
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+/* keeps the words readable on any clip: dark at the bottom left where the text sits */
+.recap-scrim {
+  background:
+    linear-gradient(to top, rgb(3 4 8 / 0.92), rgb(3 4 8 / 0.45) 45%, rgb(3 4 8 / 0.2)),
+    linear-gradient(to right, rgb(3 4 8 / 0.55), transparent 60%);
+}
+.recap-guess {
+  min-width: 5.5rem;
+  padding: 0.9rem 1.4rem;
+  border-radius: 16px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(10 11 18 / 0.7);
+  color: #fff;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+.recap-guess-idle:hover {
+  border-color: rgb(255 255 255 / 0.5);
+}
+.recap-guess-right {
+  border-color: var(--color-win);
+  background: color-mix(in srgb, var(--color-win) 22%, rgb(10 11 18));
+}
+.recap-guess-wrong {
+  border-color: var(--color-loss);
+  background: color-mix(in srgb, var(--color-loss) 22%, rgb(10 11 18));
+}
+.recap-guess-other {
+  opacity: 0.45;
+}
+/* the month's receipt: paper with a torn, zigzag bottom edge and dashed rules */
+.recap-receipt {
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.45);
+  transform: rotate(-1.5deg);
+  --tear: 8px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(var(--tear) * 2) 100%;
+}
+.recap-receipt-rule {
+  margin: 0.6rem 0;
+  border: 0;
+  border-top: 1.5px dashed currentColor;
+  opacity: 0.6;
+}
+
 /* the tesseract's colours without the tesseract: no GPU, reduced motion or the static background */
 .recap-intro-still {
   background:
