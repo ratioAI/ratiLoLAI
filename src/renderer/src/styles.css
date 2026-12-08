@@ -125,8 +125,7 @@ p {
    colour. Never put a see-through gradient straight on the page – the background shows through
    the text. Set --tint to the colour. */
 .tinted {
-  background:
-    linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), var(--color-panel);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--tint) 16%, transparent), transparent 70%), var(--color-panel);
   border: 1px solid color-mix(in srgb, var(--tint) 50%, transparent);
   box-shadow: 0 10px 40px -12px rgb(0 0 0 / 0.6);
 }
@@ -932,6 +931,19 @@ html.entrances .stagger > :nth-child(n + 12) {
 }
 .recap-guess-other {
   opacity: 0.45;
+}
+/* the month's receipt: paper with a torn, zigzag bottom edge and dashed rules */
+.recap-receipt {
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.45);
+  transform: rotate(-1.5deg);
+  --tear: 8px;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(var(--tear) * 2) 100%;
+}
+.recap-receipt-rule {
+  margin: 0.6rem 0;
+  border: 0;
+  border-top: 1.5px dashed currentColor;
+  opacity: 0.6;
 }
 
 /* the tesseract's colours without the tesseract: no GPU, reduced motion or the static background */

@@ -13,6 +13,7 @@ const FITTING: Partial<Record<RecapKind, string[]>> = {
   feeder: ['auto:death'],
   serialTroll: ['auto:death'],
   lossStreak: ['auto:death'],
+  nemesis: ['auto:death'],
   thrown: ['auto:death', 'auto:gameEnd'],
   comeback: ['auto:ace', 'auto:gameEnd', 'auto:penta', 'auto:quadra'],
   winStreak: ['auto:ace', 'auto:penta', 'auto:quadra', 'auto:triple'],
@@ -164,7 +165,48 @@ export function momentFigure(moment: RecapMoment): string {
       return gold(moment.value)
     case 'longest':
       return clock(moment.value)
+    case 'nemesis':
+      // your record against it, wins first
+      return `${(moment.extra ?? 0) - moment.value}–${moment.value}`
     default:
       return String(moment.value)
   }
+}
+
+/** One line of the month's receipt. */
+export interface ReceiptRow {
+  label: string
+  value: string
+}
+
+/** The month as a till receipt: every number added up, the title as the total, the games as a barcode. */
+export interface Receipt {
+  rows: ReceiptRow[]
+  total: string
+  /** one bar per game, oldest first: true for a win (a wide bar), false for a loss */
+  barcode: boolean[]
+}
+
+const thousands = (value: number): string => (value >= 10_000 ? `${Math.round(value / 1000)}k` : value.toLocaleString('en-GB'))
+const hours = (seconds: number): string => {
+  const minutes = Math.round(seconds / 60)
+  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`
+}
+
+export function monthReceipt(recap: MonthRecap): Receipt {
+  const { totals } = recap
+  const kda = (totals.kills + totals.assists) / Math.max(1, totals.deaths)
+  const rows: ReceiptRow[] = [
+    { label: 'Games', value: String(recap.games) },
+    { label: 'Won / lost', value: `${recap.wins} / ${recap.games - recap.wins}` },
+    { label: 'Time played', value: hours(recap.seconds) },
+    { label: 'Champions', value: String(totals.champions) },
+    { label: 'K / D / A', value: `${totals.kills} / ${totals.deaths} / ${totals.assists}` },
+    { label: 'KDA', value: kda.toFixed(2) },
+    { label: 'Damage dealt', value: thousands(totals.damage) },
+    { label: 'Gold earned', value: thousands(totals.gold) },
+    ...(totals.pentas ? [{ label: 'Pentakills', value: String(totals.pentas) }] : []),
+    { label: 'Longest game', value: clock(totals.longest) }
+  ]
+  return { rows, total: monthTitle(recap).title, barcode: recap.results }
 }
