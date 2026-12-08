@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, X } from 'lucide-react'
-import { monthName, recapLine, recapTitle, type MonthRecap, type RecapMoment } from '@shared/recap'
+import { monthName, type MonthRecap } from '@shared/recap'
 import { INTRO_S, INTRO_TESSERACT_S, introFrame } from '@shared/recapIntro'
 import { api } from '@/lib/api'
-import { useGameData } from '@/lib/store'
-import { pct } from '@/lib/format'
 import { freshCanvas, gpuName, isSoftwareGpu } from '@/lib/glCanvas'
-import { ChampIcon } from './icons'
+import { RecapStory } from './RecapStory'
 import { flightContext } from './flightGl'
 import { RecapIntroRenderer } from './recapIntroGl'
 
@@ -33,11 +30,6 @@ const PUSH = 1.6
 
 const log = (message: string): void => api.logDiag(`recap intro: ${message}`)
 
-function playtime(seconds: number): string {
-  const minutes = Math.round(seconds / 60)
-  return minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`
-}
-
 export interface RecapIntroProps {
   recap: MonthRecap
   /** false: no film, the moments right away (reduced motion, static background) */
@@ -48,7 +40,6 @@ export interface RecapIntroProps {
 type Stage = 'film' | 'moments'
 
 export function RecapIntro({ recap, film = true, onClose }: RecapIntroProps) {
-  const data = useGameData()
   const navigate = useNavigate()
   const hostRef = useRef<HTMLDivElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -59,12 +50,11 @@ export function RecapIntro({ recap, film = true, onClose }: RecapIntroProps) {
   const [ready, setReady] = useState(false)
   // true when the tesseract is drawn behind the moments (false: the still backdrop)
   const [moving, setMoving] = useState(false)
-  // slide 0 is the month in numbers, the moments follow
-  const [index, setIndex] = useState(0)
-  const slides = recap.moments.length + 1
-  // what the picture loop reads: where the film should jump to, and which slide is open
+  // what the picture loop reads: where the film should jump to, and which slide of the story is on screen
   const control = useRef({ skip: false, slide: 0 })
-  control.current.slide = index
+  const onSlide = useCallback((index: number) => {
+    control.current.slide = index
+  }, [])
 
   useEffect(() => {
     const host = hostRef.current
@@ -186,32 +176,18 @@ export function RecapIntro({ recap, film = true, onClose }: RecapIntroProps) {
     // without a picture loop (still compiling) nothing would take us on
     setStage('moments')
   }, [])
-  const next = useCallback(() => setIndex((current) => Math.min(slides - 1, current + 1)), [slides])
-  const previous = useCallback(() => setIndex((current) => Math.max(0, current - 1)), [])
-
+  // during the film the keys skip it; afterwards the story has them
   useEffect(() => {
+    if (stage !== 'film') return
     const key = (event: KeyboardEvent): void => {
-      if (stage === 'film') {
-        if (event.key !== 'Escape' && event.key !== ' ' && event.key !== 'Enter') return
-        event.preventDefault()
-        skip()
-        return
-      }
-      if (event.key === 'Escape') onClose()
-      else if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'Enter') {
-        if (index >= slides - 1) onClose()
-        else next()
-      } else if (event.key === 'ArrowLeft') previous()
-      else return
+      if (event.key !== 'Escape' && event.key !== ' ' && event.key !== 'Enter') return
       event.preventDefault()
+      skip()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [stage, index, slides, skip, next, previous, onClose])
+  }, [stage, skip])
 
-  const champName = (id: number): string => data?.champions[id]?.name ?? 'a champion'
-  const moment: RecapMoment | undefined = index > 0 ? recap.moments[index - 1] : undefined
-  const last = index >= slides - 1
   const openGame = (gameId: number): void => {
     onClose()
     navigate(`/games/${gameId}`)
@@ -238,75 +214,7 @@ export function RecapIntro({ recap, film = true, onClose }: RecapIntroProps) {
         </div>
       )}
 
-      {stage === 'moments' && (
-        <div
-          className="absolute inset-0 flex flex-col items-center justify-center px-6"
-          style={{ animation: 'recap-intro-in 0.9s ease-out' }}
-        >
-          <button className="btn btn-ghost absolute top-5 right-5" onClick={onClose} aria-label="Close the recap" title="Close (Esc)">
-            <X size={16} />
-          </button>
-          <div className="mb-6 text-[11px] font-semibold tracking-[0.35em] text-white/60 uppercase">
-            {monthName(recap.year, recap.month)}
-          </div>
-
-          <div key={index} className="recap-intro-card w-full max-w-xl px-8 py-9 text-center" aria-live="polite">
-            {moment ? (
-              <>
-                <h2 className="mb-5 text-sm font-bold tracking-[0.25em] text-[#f2c14e] uppercase">{recapTitle(moment.kind)}</h2>
-                {moment.championId !== undefined && (
-                  <span
-                    className="mx-auto mb-5 block w-fit overflow-hidden rounded-full"
-                    style={{ boxShadow: '0 0 0 2px #f2c14e, 0 0 34px -6px #f2c14e' }}
-                  >
-                    <ChampIcon id={moment.championId} size={84} tooltip={false} />
-                  </span>
-                )}
-                <p className="font-display text-2xl leading-snug font-extrabold break-words text-white">{recapLine(moment, champName)}</p>
-                {moment.gameId !== undefined && (
-                  <button className="btn btn-ghost mt-6" onClick={() => openGame(moment.gameId!)}>
-                    Open this game
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <h2 className="mb-5 text-sm font-bold tracking-[0.25em] text-[#f2c14e] uppercase">Your month</h2>
-                <p className="font-display text-5xl font-extrabold text-white tabular-nums">{recap.games}</p>
-                <p className="mb-5 text-sm text-white/60">{recap.games === 1 ? 'game' : 'games'}</p>
-                <p className="text-lg font-semibold text-white/90">
-                  {pct(recap.wins / recap.games, 0)} won · {playtime(recap.seconds)} played
-                </p>
-              </>
-            )}
-          </div>
-
-          <div className="mt-7 flex items-center gap-4">
-            <button className="btn btn-ghost" onClick={previous} disabled={index === 0} aria-label="Previous moment" title="Previous (←)">
-              <ChevronLeft size={16} />
-            </button>
-            <div className="flex items-center gap-1.5" aria-label={`Moment ${index + 1} of ${slides}`}>
-              {Array.from({ length: slides }, (_, dot) => (
-                <button
-                  key={dot}
-                  onClick={() => setIndex(dot)}
-                  aria-label={`Go to moment ${dot + 1}`}
-                  className={`h-1.5 rounded-full transition-all ${dot === index ? 'w-6 bg-[#f2c14e]' : 'w-1.5 bg-white/30 hover:bg-white/60'}`}
-                />
-              ))}
-            </div>
-            {last ? (
-              <button className="btn btn-primary" onClick={onClose} title="Done (Enter)">
-                Done
-              </button>
-            ) : (
-              <button className="btn btn-ghost" onClick={next} aria-label="Next moment" title="Next (→)">
-                <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {stage === 'moments' && <RecapStory recap={recap} onClose={onClose} onOpenGame={openGame} onSlide={onSlide} />}
     </div>,
     document.body
   )

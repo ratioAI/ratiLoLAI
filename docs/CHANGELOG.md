@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+- **The month recap is a story you scroll.** After the flight the moments are no longer cards you click through: every moment is a full-screen slide, the mouse wheel, the arrow keys, Page up/down or Space move one slide on, the dots on the right jump anywhere. Almost every slide plays a fitting clip of yours behind it – the pentakill behind *Pentakill*, a death behind *Feeder of the month*, a teamfight behind *Comeback* – muted until you turn on *Sound*. A clip is used once if there is another one that fits.
+- **Guess first.** Before the moments the recap asks how many games of the month you won and shows whether you were right.
+- **Your title of the month.** From your moments ratioAI picks what you were this month – *The Pentakill Hunter*, *The Carry*, *The Comeback King*, *The Grey-Screen Enjoyer* and more.
+- **Ends with your month in one video.** The last slide builds the month's highlight video right there, shows your three best clips and sends the video to Discord. Without recordings the recap says so on the first slide and shows the moments without clips.
+
 ## 1.4.0
 
 - **A quieter look.** The neon is gone: page titles are plain instead of rainbow gradients, the main button is a flat colour without glow, panels have a quiet hairline instead of a shimmering border, and the palette is a near-black space blue with one muted violet accent. Win/loss and tier colours are toned down to match.
