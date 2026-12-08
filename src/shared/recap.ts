@@ -32,6 +32,8 @@ export interface RecapMoment {
   kda?: [number, number, number]
   /** a second number: wins on the champion, games the player was in */
   extra?: number
+  /** every game the moment is about (a streak, the troll's games …), oldest first; used to find its clips */
+  gameIds?: number[]
 }
 
 export interface RecapMonth {
@@ -43,6 +45,8 @@ export interface RecapMonth {
 
 export interface MonthRecap extends RecapMonth {
   wins: number
+  /** every game of the month, oldest first */
+  gameIds: number[]
   /** time played, in seconds */
   seconds: number
   moments: RecapMoment[]
@@ -89,13 +93,16 @@ function mostOften(
   kind: 'serialTroll' | 'mvpKing',
   did: (summary: GameSummary) => string | null | undefined
 ): RecapMoment | null {
-  const rows = new Map<string, { count: number; games: number; player: SummaryPlayer }>()
+  const rows = new Map<string, { count: number; games: number; player: SummaryPlayer; gameIds: number[] }>()
   for (const summary of games) {
     const who = did(summary)
     for (const player of group(summary)) {
-      const row = rows.get(player.puuid) ?? { count: 0, games: 0, player }
+      const row = rows.get(player.puuid) ?? { count: 0, games: 0, player, gameIds: [] }
       row.games++
-      if (who === player.puuid) row.count++
+      if (who === player.puuid) {
+        row.count++
+        row.gameIds.push(summary.gameId)
+      }
       // games come oldest first: the newest name and champion stay
       row.player = player
       rows.set(player.puuid, row)
@@ -103,23 +110,32 @@ function mostOften(
   }
   const top = [...rows.values()].sort((a, b) => b.count - a.count || a.games - b.games || a.player.riotId.localeCompare(b.player.riotId))[0]
   if (!top || top.count < RECAP_RULES.repeat) return null
-  return { kind, value: top.count, extra: top.games, riotId: top.player.riotId, me: top.player.me, championId: top.player.championId }
+  return {
+    kind,
+    value: top.count,
+    extra: top.games,
+    riotId: top.player.riotId,
+    me: top.player.me,
+    championId: top.player.championId,
+    gameIds: top.gameIds
+  }
 }
 
 /** The longest run of wins (or losses) and the game that ended it. */
 function streak(games: GameSummary[], win: boolean): RecapMoment | null {
-  let best = 0
-  let bestEnd: GameSummary | null = null
-  let run = 0
+  let best: GameSummary[] = []
+  let run: GameSummary[] = []
   for (const summary of games) {
-    run = summary.win === win ? run + 1 : 0
-    if (run > best) {
-      best = run
-      bestEnd = summary
-    }
+    run = summary.win === win ? [...run, summary] : []
+    if (run.length > best.length) best = run
   }
-  if (!bestEnd || best < RECAP_RULES.streak) return null
-  return { kind: win ? 'winStreak' : 'lossStreak', value: best, gameId: bestEnd.gameId }
+  if (best.length < RECAP_RULES.streak) return null
+  return {
+    kind: win ? 'winStreak' : 'lossStreak',
+    value: best.length,
+    gameId: best[best.length - 1].gameId,
+    gameIds: best.map((summary) => summary.gameId)
+  }
 }
 
 /** The moments of one month (1 to 12, local time), or null when no game was played in it. */
@@ -146,7 +162,14 @@ export function monthRecap(summaries: GameSummary[], year: number, month: number
     champions.set(me.championId, row)
   }
   const favourite = [...champions.entries()].sort((a, b) => b[1].games - a[1].games || b[1].wins - a[1].wins)[0]
-  if (favourite) moments.push({ kind: 'mostPlayed', championId: favourite[0], value: favourite[1].games, extra: favourite[1].wins })
+  if (favourite)
+    moments.push({
+      kind: 'mostPlayed',
+      championId: favourite[0],
+      value: favourite[1].games,
+      extra: favourite[1].wins,
+      gameIds: mine.filter(({ me }) => me.championId === favourite[0]).map(({ summary }) => summary.gameId)
+    })
 
   const best = [...mine].sort((a, b) => b.me.score - a.me.score)[0]
   if (best)
@@ -194,7 +217,8 @@ export function monthRecap(summaries: GameSummary[], year: number, month: number
       gameId: lastPenta.summary.gameId,
       riotId: lastPenta.player.riotId,
       me: lastPenta.player.me,
-      championId: lastPenta.player.championId
+      championId: lastPenta.player.championId,
+      gameIds: [...new Set(pentas.map(({ summary }) => summary.gameId))]
     })
   }
 
@@ -220,6 +244,7 @@ export function monthRecap(summaries: GameSummary[], year: number, month: number
     month,
     games: games.length,
     wins: games.filter((summary) => summary.win).length,
+    gameIds: games.map((summary) => summary.gameId),
     seconds: games.reduce((sum, summary) => sum + summary.duration, 0),
     moments
   }
