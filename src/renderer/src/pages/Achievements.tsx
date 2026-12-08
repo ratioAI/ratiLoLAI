@@ -15,7 +15,7 @@ export function RankChip({ rank }: { rank: AchievementRank }) {
   const cosmic = rank === 'cosmic'
   return (
     <span
-      className="rounded-full px-1.5 py-px text-[9px] font-extrabold tracking-wider uppercase"
+      className="rounded-full px-1.5 py-px text-[10px] font-bold"
       style={
         cosmic
           ? { background: RANK_CSS.cosmic, color: '#140b26' }
@@ -57,7 +57,7 @@ function sorted(list: AchievementState[], key: SortKey): AchievementState[] {
 function AchievementCard({ achievement }: { achievement: AchievementState }) {
   const hidden = achievement.secret && !achievement.unlocked
   const percent = Math.round((achievement.progress / achievement.goal) * 100)
-  const accent = achievement.rank === 'cosmic' ? '#b58bff' : RANK_CSS[achievement.rank]
+  const accent = achievement.rank === 'cosmic' ? '#b4a3ee' : RANK_CSS[achievement.rank]
   const body = (
     <div
       className={`flex h-full gap-3 p-3 transition ${achievement.unlocked ? 'tinted rounded-2xl hover:brightness-125' : 'panel'}`}
@@ -72,12 +72,12 @@ function AchievementCard({ achievement }: { achievement: AchievementState }) {
           </span>
         )}
         {achievement.unlocked && !achievement.seen && (
-          <span className="absolute -top-1.5 -right-1.5 rounded-full bg-accent px-1.5 text-[9px] font-extrabold text-bg">NEW</span>
+          <span className="absolute -top-1.5 -right-1.5 rounded-full bg-accent px-1.5 text-[10px] font-bold text-bg">NEW</span>
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-2">
-          <span className="truncate font-display text-[15px] font-extrabold">{hidden ? '???' : achievement.name}</span>
+          <span className="truncate font-display text-[15px] font-bold">{hidden ? '???' : achievement.name}</span>
           <RankChip rank={achievement.rank} />
         </div>
         <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted">
@@ -85,7 +85,7 @@ function AchievementCard({ achievement }: { achievement: AchievementState }) {
         </p>
         <div className="mt-auto pt-2">
           {achievement.unlocked ? (
-            <span className="text-[11px] font-semibold text-text">
+            <span className="text-xs font-semibold text-text">
               Discovered {achievement.unlockedAt ? formatDate(achievement.unlockedAt) : ''}
             </span>
           ) : achievement.goal > 1 && !hidden ? (
@@ -96,12 +96,12 @@ function AchievementCard({ achievement }: { achievement: AchievementState }) {
                   style={{ width: `${percent}%`, background: RANK_CSS[achievement.rank] }}
                 />
               </span>
-              <span className="text-[11px] text-muted tabular-nums">
+              <span className="text-xs text-muted tabular-nums">
                 {achievement.progress}/{achievement.goal}
               </span>
             </div>
           ) : (
-            <span className="text-[11px] text-muted">Not discovered yet</span>
+            <span className="text-xs text-muted">Not discovered yet</span>
           )}
         </div>
       </div>
@@ -163,7 +163,7 @@ export function Achievements() {
       {!list && <PageLoading />}
       {groups.map(([category, items]) => (
         <section key={category ?? 'all'} className="mb-6">
-          {category && <h2 className="mb-2 text-xs font-bold tracking-wider text-muted uppercase">{CATEGORY_LABELS[category]}</h2>}
+          {category && <h2 className="mb-2 text-xs font-bold text-muted">{CATEGORY_LABELS[category]}</h2>}
           <div className="stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
             {items.map((achievement) => (
               <AchievementCard key={achievement.id} achievement={achievement} />

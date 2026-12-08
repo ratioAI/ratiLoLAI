@@ -4,6 +4,7 @@ import { desktopCapturer, nativeImage, screen, type Display } from 'electron'
 import type { AugmentOffer, ScanTestResult } from '@shared/types'
 import {
   AugmentSchedule,
+  cardFromTrail,
   cardRects,
   cardMetrics,
   detectLayout,
@@ -15,6 +16,7 @@ import {
   titleSignature,
   type Bitmap,
   type CardLayout,
+  type CursorSample,
   type LayoutFit,
   type NameCandidate,
   type PlayerTick
@@ -192,6 +194,8 @@ export class AugmentScanner {
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     this.schedule.reset()
+    this.stopTrail()
+    this.lastOffer = null
     this.capture?.demand('augments', null)
     this.signature = null
     this.publish({ visible: false, offer: null, displayId: null })
@@ -238,9 +242,9 @@ export class AugmentScanner {
       this.trackPick(state)
       if (this.schedule.observe(state.visible) === 'gone') {
         this.signature = null
-        const picked = this.resolvePick()
+        const { id: picked, note } = this.resolvePick()
         const name = picked !== null ? (this.candidates().find((candidate) => candidate.id === picked)?.names[1] ?? picked) : null
-        this.log(picked !== null ? `augment picked: ${name}` : 'cards minimised (no card under the cursor) – keep watching')
+        this.log(picked !== null ? `augment picked: ${name} (${note})` : `cards minimised (${note}) – keep watching`)
         if (picked !== null) this.onPicked(picked)
         // Minimised to go shopping. It can be reopened any time in the fountain, so keep looking
         // for a while even without a respawn or purchase to trigger it.
@@ -264,16 +268,33 @@ export class AugmentScanner {
   /** called with the augment the player clicked */
   onPicked: (augmentId: number) => void = () => undefined
   private lastOffer: AugmentOffer | null = null
-  private cursorVisible: Electron.Point | null = null
-  private cursorAtMiss: Electron.Point | null = null
+  /** where the cursor was while the cards were open (screen DIP), see cardFromTrail */
+  private trail: CursorSample[] = []
+  private trailTimer: ReturnType<typeof setInterval> | null = null
+  private lastSeenAt = 0
 
   // The Live Client API doesn't report picked augments, so we infer the pick. Clicking a card picks
-  // it and closes the selection right away, so the card under the cursor when the cards disappear is
-  // the one that was picked. Closing with the button below (cursor not on a card) or rerolling (cards
-  // stay) doesn't count.
+  // it and closes the selection, so the card the cursor was on last before the cards disappeared is
+  // the one that was picked. The cards animate away for a moment and the cursor has often left by
+  // then, which is why the cursor is followed all the time the cards are open and not just looked up
+  // at the end. Closing with the button below (cursor not on a card) or rerolling (cards stay)
+  // doesn't count, and a pick that turns out wrong is taken back when the same cards return.
   /** called when a pick turns out to be wrong (the same cards came back) */
   onUnpicked: (augmentId: number) => void = () => undefined
   private lastPick: { id: number; offered: number[] } | null = null
+
+  private sampleCursor(): void {
+    const point = screen.getCursorScreenPoint()
+    const now = Date.now()
+    this.trail.push({ at: now, x: point.x, y: point.y })
+    while (this.trail.length && this.trail[0].at < now - 10_000) this.trail.shift()
+  }
+
+  private stopTrail(): void {
+    if (this.trailTimer) clearInterval(this.trailTimer)
+    this.trailTimer = null
+    this.trail = []
+  }
 
   private trackPick(state: ScanState): void {
     if (state.visible) {
@@ -288,41 +309,38 @@ export class AugmentScanner {
         }
         this.lastOffer = state.offer
       }
-      this.cursorVisible = screen.getCursorScreenPoint()
-      this.cursorAtMiss = null
-    } else if (this.schedule.cardsSeen && !this.cursorAtMiss) {
-      this.cursorAtMiss = screen.getCursorScreenPoint()
+      this.lastSeenAt = Date.now()
+      // a look only comes every 350 ms, too coarse to catch a quick click, so sample in between
+      this.trailTimer ??= setInterval(() => this.sampleCursor(), 100)
     }
+    if (this.trailTimer) this.sampleCursor()
   }
 
-  private resolvePick(): number | null {
+  /** The augment that was picked when the cards went, and a note for the log on how it was decided. */
+  private resolvePick(): { id: number | null; note: string } {
     const offer = this.lastOffer
-    const points = [this.cursorAtMiss, this.cursorVisible].filter((point): point is Electron.Point => !!point)
+    const trail = this.trail
     this.lastOffer = null
-    this.cursorAtMiss = null
-    this.cursorVisible = null
-    if (!offer) return null
+    this.stopTrail()
+    if (!offer) return { id: null, note: 'the titles were never read' }
     const display = screen.getAllDisplays().find((candidate) => candidate.id === offer.displayId)
-    if (!display) return null
-    for (const point of points) {
-      const x = point.x - display.bounds.x
-      const y = point.y - display.bounds.y
-      const card = offer.cards.find(
-        (candidate) =>
-          x >= candidate.rect.x &&
-          x <= candidate.rect.x + candidate.rect.width &&
-          y >= candidate.rect.y &&
-          y <= candidate.rect.y + candidate.rect.height
-      )
-      if (card?.augmentId != null) {
-        this.lastPick = {
-          id: card.augmentId,
-          offered: offer.cards.map((offered) => offered.augmentId).filter((id): id is number => id !== null)
-        }
-        return card.augmentId
-      }
+    if (!display) return { id: null, note: 'the screen is gone' }
+    const local = trail.map((sample) => ({ at: sample.at, x: sample.x - display.bounds.x, y: sample.y - display.bounds.y }))
+    const hit = cardFromTrail(
+      local,
+      offer.cards.map((card) => card.rect),
+      this.lastSeenAt
+    )
+    const last = local[local.length - 1]
+    const where = last ? `cursor last at ${last.x},${last.y}` : 'no cursor position'
+    if (!hit) return { id: null, note: `no card under the cursor in the last 2 s, ${where}` }
+    const card = offer.cards[hit.index]
+    if (card.augmentId == null) return { id: null, note: `cursor on card ${hit.index + 1}, whose title was unreadable` }
+    this.lastPick = {
+      id: card.augmentId,
+      offered: offer.cards.map((offered) => offered.augmentId).filter((id): id is number => id !== null)
     }
-    return null
+    return { id: card.augmentId, note: `card ${hit.index + 1}, cursor on it ${(hit.ago / 1000).toFixed(1)} s before the cards went, ${where}` }
   }
 
   /** folder for diagnostic snapshots (Settings > Diagnostics > Open log folder) */

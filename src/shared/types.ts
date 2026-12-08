@@ -5,6 +5,9 @@ import type { AchievementCategory, AchievementRank } from './achievements'
 import type { ClipKind, EncoderProbe, RecorderMode, RecorderSettings } from './recorder'
 import type { EditProject, ExportPresetId } from './editProject'
 import type { HighlightPlan, HighlightScope } from './highlights'
+import type { MontageSettings } from './recorder'
+import type { StatsImportRow } from './statsPack'
+import type { RecapView } from './recap'
 // Types shared between the Electron main process and the React renderer.
 
 export const ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const
@@ -227,6 +230,8 @@ export interface ChampionBuild {
   boots: Option<number>[]
   /** situational options for the 4th, 5th, 6th completed item */
   late: Option<number>[][]
+  /** every completed item bought in any of the six slots, most bought first (pickRate = share of games) */
+  items: Option<number>[]
   skillMax: Option<string>[]
   skillPath: Option<string>[]
   counters: Matchup[] // champions this champ struggles against
@@ -520,6 +525,17 @@ export interface ExportRequest {
    * imported pictures alike) and 'stats' for the stats overlay at output size.
    */
   images: Record<string, string>
+}
+
+/** A highlight video cut and ready to export (see @shared/montage). */
+export interface HighlightDraft {
+  plan: HighlightPlan
+  project: EditProject
+  /** the clip the export belongs to: the best one */
+  clipId: number
+  title: string
+  /** belongs to no game (a month's recap) */
+  standalone: boolean
 }
 
 /** An export in progress or finished. One runs at a time, never during a game. */
@@ -863,6 +879,10 @@ export interface RcApi {
   crawlerStop(): Promise<void>
   crawlerStatus(): Promise<CrawlerStatus>
   resetStats(patch: string, mode: GameMode): Promise<void>
+  /** saves every crawled patch as one file to hand to friends; null when the dialog was cancelled */
+  exportStats(): Promise<{ file: string; patches: number; matches: number } | null>
+  /** takes over the patches of a stats file (the side with more matches wins); null when cancelled */
+  importStats(): Promise<StatsImportRow[] | null>
   clientStatus(): Promise<ClientStatus>
   champSelect(): Promise<ChampSelectState | null>
   importBuild(
@@ -888,6 +908,8 @@ export interface RcApi {
   /** reads the will-to-win signals of a game saved before 1.3.3 from the League client; the summary as it is if that isn't possible */
   fillGameEffort(gameId: number): Promise<GameSummary | null>
   getLeaderboard(): Promise<LeaderboardEntry[]>
+  /** the moments of a month of your saved games (1 to 12); without a month the newest one with games */
+  getRecap(year?: number, month?: number): Promise<RecapView>
   getAchievements(): Promise<AchievementState[]>
   /** the unlock animation of these has played */
   markAchievementsSeen(ids: string[]): Promise<void>
@@ -929,10 +951,10 @@ export interface RcApi {
   /** starts an export in the background; progress comes as 'exportProgress' events */
   exportStart(request: ExportRequest): Promise<ExportJob>
   exportCancel(): Promise<void>
-  /** which clips of a game or a month a highlight video would show, with their scores */
-  highlightPlan(scope: HighlightScope): Promise<HighlightPlan>
-  /** makes that video (an export with the Discord preset); progress comes as 'exportProgress' events */
-  createHighlightVideo(scope: HighlightScope): Promise<ExportJob>
+  /** which clips of a game or a month a highlight video would show, with their scores; `options` override the saved montage settings */
+  highlightPlan(scope: HighlightScope, options?: Partial<MontageSettings>): Promise<HighlightPlan>
+  /** that video cut and ready to export: draw its stickers (renderExportImages) and hand it to exportStart */
+  highlightDraft(scope: HighlightScope, options?: Partial<MontageSettings>): Promise<HighlightDraft>
   exportStatus(): Promise<ExportJob | null>
   /** posts a clip to the Discord webhook; a clip that was posted before needs `again` */
   shareClipToDiscord(id: number, options?: { quip?: boolean; again?: boolean }): Promise<{ ok: boolean; message: string; alreadyPosted?: boolean }>

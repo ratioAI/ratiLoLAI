@@ -155,6 +155,15 @@ export function buildChampionView(
     const slotTotal = Object.values(champStats.slots[slot] ?? {}).reduce((total, counter) => total + counter.g, 0)
     return toOptions(filtered, slotTotal, Number, { limit: 5 })
   })
+  // every completed item bought in any of the six slots (an item counts once per game)
+  const anySlot: Record<string, WG> = {}
+  for (const slot of champStats.slots ?? []) {
+    for (const [id, counter] of Object.entries(slot)) {
+      const total = anySlot[id] ?? (anySlot[id] = { g: 0, w: 0 })
+      total.g += counter.g
+      total.w += counter.w
+    }
+  }
   // at least 3 games or 1% of the champion's games before a matchup is shown
   const minMatchupGames = Math.max(3, Math.round(champStats.g * 0.01))
 
@@ -175,6 +184,7 @@ export function buildChampionView(
     core,
     boots: toOptions(champStats.boots, timelineGames, Number, { limit: 4 }),
     late,
+    items: toOptions(anySlot, timelineGames, Number, { limit: 40 }),
     skillMax: toOptions(champStats.skillMax, timelineGames, (key) => key, { limit: 3 }),
     skillPath: toOptions(champStats.skillPath, timelineGames, (key) => key, { limit: 3 }),
     ...matchups(champStats, minMatchupGames),

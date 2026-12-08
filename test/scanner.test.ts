@@ -5,6 +5,7 @@ import { createWorker, PSM } from 'tesseract.js'
 import { describe, expect, it } from 'vitest'
 import {
   AugmentSchedule,
+  cardFromTrail,
   cardMetrics,
   cardRects,
   cardsVisible,
@@ -268,5 +269,38 @@ describe('AugmentSchedule', () => {
     s.observe(false)
     // still dead, nothing pending: keep an eye on it, just less often
     expect(s.interval(T)).toBe(2000)
+  })
+})
+
+describe('cardFromTrail', () => {
+  // the three cards of a 1080p selection, as the frames are logged
+  const rects = [438, 806, 1174].map((x) => ({ x, y: 192, width: 320, height: 528 }))
+  const SEEN = 10_000
+
+  it('takes the card under the cursor when the cards go', () => {
+    expect(cardFromTrail([{ at: SEEN + 300, x: 900, y: 400 }], rects, SEEN)).toEqual({ index: 1, ago: 0 })
+  })
+
+  it('takes the card the cursor left while the cards were still animating away', () => {
+    const trail = [
+      { at: SEEN - 1500, x: 500, y: 400 }, // read the first card
+      { at: SEEN - 900, x: 1300, y: 500 }, // clicked the third
+      { at: SEEN - 300, x: 1300, y: 900 }, // already on the way to the shop
+      { at: SEEN + 350, x: 200, y: 950 }
+    ]
+    expect(cardFromTrail(trail, rects, SEEN)).toEqual({ index: 2, ago: 900 })
+  })
+
+  it('is no pick when the cursor has been off the cards for a while (closed with the button)', () => {
+    const trail = [
+      { at: SEEN - 5000, x: 900, y: 400 },
+      { at: SEEN - 1000, x: 960, y: 800 },
+      { at: SEEN + 350, x: 960, y: 800 }
+    ]
+    expect(cardFromTrail(trail, rects, SEEN)).toBeNull()
+  })
+
+  it('is no pick without any cursor position', () => {
+    expect(cardFromTrail([], rects, SEEN)).toBeNull()
   })
 })

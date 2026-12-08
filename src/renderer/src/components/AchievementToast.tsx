@@ -18,16 +18,16 @@ export function DiscoveryCard({
   animate?: boolean
   compact?: boolean
 }) {
-  const accent = achievement.rank === 'cosmic' ? '#b58bff' : RANK_CSS[achievement.rank]
+  const accent = achievement.rank === 'cosmic' ? '#b4a3ee' : RANK_CSS[achievement.rank]
   return (
     <div className="flex items-center gap-3">
       <ConstellationReveal id={achievement.id} rank={achievement.rank} size={compact ? 64 : 84} animate={animate} className="shrink-0" />
       <div className="min-w-0">
-        <div className="text-[10px] font-bold tracking-[0.2em] uppercase" style={{ color: accent }}>
+        <div className="text-[10px] font-bold tracking-[0.2em]" style={{ color: accent }}>
           New constellation discovered
         </div>
-        <div className="font-display text-lg leading-tight font-extrabold">
-          <span className={achievement.rank === 'cosmic' ? 'iridescent-text' : ''}>{achievement.name}</span>
+        <div className="font-display text-lg leading-tight font-bold">
+          <span className={achievement.rank === 'cosmic' ? 'title-text' : ''}>{achievement.name}</span>
         </div>
         <div className="text-xs leading-snug text-muted">{achievement.description}</div>
       </div>
@@ -72,7 +72,7 @@ export function AchievementToasts() {
   return (
     <button
       key={current.id}
-      className="achievement-toast fixed right-5 bottom-5 z-[150] w-[380px] rounded-2xl border border-white/15 bg-[#0e0820]/92 p-3 text-left shadow-[0_24px_60px_-12px_rgb(0_0_0/0.9)] backdrop-blur"
+      className="achievement-toast fixed right-5 bottom-5 z-[150] w-[380px] rounded-2xl border border-white/15 bg-[#12131d]/92 p-3 text-left shadow-[0_24px_60px_-12px_rgb(0_0_0/0.9)] backdrop-blur"
       onClick={() => {
         next()
         navigate('/games/achievements')

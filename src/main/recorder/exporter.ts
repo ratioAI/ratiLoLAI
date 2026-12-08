@@ -214,7 +214,7 @@ export class Exporter {
         } else {
           // cancelled or paused while the files were being prepared: do not start FFmpeg at all
           if (stopped()) throw new Error('stopped')
-          result = await runFfmpeg(ffmpeg, ffmpegExportArgs(project, plan, target, this.encoderFor(plan, available)), (seconds) => progress(seconds), this.handle)
+          result = await runFfmpeg(ffmpeg, ffmpegExportArgs(project, plan, target, this.encoderFor(plan, available, !!options.compat)), (seconds) => progress(seconds), this.handle)
         }
         if (stopped()) throw new Error('stopped')
         if (result.code !== 0) throw new Error(`FFmpeg failed: ${result.stderr.trim().slice(-300) || `exit code ${result.code}`}`)
@@ -260,9 +260,9 @@ export class Exporter {
     return token !== this.runToken || this.cancelled || this.job?.state !== 'running'
   }
 
-  /** H.264 for Discord (plays everywhere), AV1 for WebM when the GPU has it, otherwise the best encoder. */
-  private encoderFor(plan: ExportPlan, available: readonly string[]): EncoderInfo | null {
-    if (plan.preset === 'discord') return pickCompatEncoder(available)
+  /** H.264 for Discord and when the project asks for it (plays everywhere), AV1 for WebM when the GPU has it, otherwise the best encoder. */
+  private encoderFor(plan: ExportPlan, available: readonly string[], compat = false): EncoderInfo | null {
+    if (plan.preset === 'discord' || (compat && plan.container === 'mp4')) return pickCompatEncoder(available) ?? pickEncoder(available)
     if (plan.container === 'webm') return pickEncoder(available.filter((id) => id.startsWith('av1_')))
     return pickEncoder(available)
   }

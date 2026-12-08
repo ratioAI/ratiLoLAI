@@ -17,8 +17,8 @@ import {
 import { api } from '@/lib/api'
 import { useApp } from '@/lib/store'
 
-const ALLY = '#5fb4ff'
-const ENEMY = '#ff7a62'
+const ALLY = '#7fb0de'
+const ENEMY = '#e08473'
 const pct = (value: number): string => `${Math.round(value * 100)} %`
 const gold = `${GAP / 1000}k`
 const factorText = willFactorText
@@ -97,13 +97,13 @@ function Explanation() {
   return (
     <span tabIndex={0} className="group relative cursor-help outline-none">
       <Info size={13} className="text-muted" />
-      <span className="pointer-events-none absolute top-full right-0 z-30 mt-2 w-[420px] translate-y-1 rounded-xl border border-white/20 bg-[#120b24] p-3 text-xs leading-snug font-normal tracking-normal text-muted normal-case opacity-0 shadow-[0_18px_50px_-10px_rgb(0_0_0/0.85)] transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus:translate-y-0 group-focus:opacity-100">
+      <span className="pointer-events-none absolute top-full right-0 z-30 mt-2 w-[420px] translate-y-1 rounded-xl border border-white/20 bg-[#12131d] p-3 text-xs leading-snug font-normal tracking-normal text-muted normal-case opacity-0 shadow-[0_18px_50px_-10px_rgb(0_0_0/0.85)] transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus:translate-y-0 group-focus:opacity-100">
         <span className="mb-1.5 block text-[13px] font-semibold text-text">How much did the team want to win?</span>
         <span className="mb-2 block">
           Effort, not skill or result: each factor compares the team with what a typical team does in the same spot – also when it was
           getting stomped. 50 = a typical ARAM: Mayhem team (calibrated on 90 teams).
         </span>
-        <span className="mb-2 block rounded-lg bg-white/5 px-2 py-1.5 font-mono text-[11px] text-text">
+        <span className="mb-2 block rounded-lg bg-white/5 px-2 py-1.5 font-mono text-xs text-text">
           will = base × presence − surrender
         </span>
         <span className="block">
@@ -137,7 +137,7 @@ function ShareWill({ gameId }: { gameId: number }) {
   return (
     <span className="flex items-center gap-2 normal-case">
       {state.result && (
-        <span className={`max-w-56 truncate text-[11px] font-normal ${state.result.ok ? 'text-win' : 'text-loss'}`} title={state.result.message}>
+        <span className={`max-w-56 truncate text-xs font-normal ${state.result.ok ? 'text-win' : 'text-loss'}`} title={state.result.message}>
           {state.result.message}
         </span>
       )}
@@ -168,7 +168,7 @@ export function WillScale({ summary }: { summary: GameSummary }) {
   const verdict = willVerdict(ours, theirs)
   return (
     <div className="panel relative z-10 mt-3 px-4 pt-3 pb-3">
-      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold text-muted uppercase">
+      <h2 className="mb-2 flex items-center gap-1.5 text-xs font-bold text-muted">
         <Flame size={13} /> Will to win
         <span className="ml-auto" />
         <ShareWill gameId={summary.gameId} />
@@ -177,8 +177,8 @@ export function WillScale({ summary }: { summary: GameSummary }) {
       <div className="grid grid-cols-1 items-center gap-x-8 gap-y-3 md:grid-cols-[290px_1fr]">
         <div>
           <div className="flex items-baseline gap-3">
-            <span className="font-display text-5xl leading-none font-extrabold text-text tabular-nums">{ours.score}</span>
-            <span className="font-display text-lg font-extrabold whitespace-nowrap text-text">{ours.band.label}</span>
+            <span className="font-display text-5xl leading-none font-bold text-text tabular-nums">{ours.score}</span>
+            <span className="font-display text-lg font-bold whitespace-nowrap text-text">{ours.band.label}</span>
           </div>
           <p className="mt-1.5 text-[13px] text-muted">
             {ours.band.text} {verdict}
@@ -198,7 +198,7 @@ export function WillScale({ summary }: { summary: GameSummary }) {
               <span
                 key={band.label}
                 className="flex-1 first:rounded-l-full last:rounded-r-full"
-                style={{ background: `rgb(229 139 255 / ${0.12 + i * 0.13})` }}
+                style={{ background: `rgb(180 163 238 / ${0.12 + i * 0.13})` }}
               />
             ))}
           </div>
@@ -218,10 +218,10 @@ export function WillScale({ summary }: { summary: GameSummary }) {
       <div className="mt-3 grid grid-cols-[130px_1fr_150px_150px] items-center gap-x-4 gap-y-1.5 border-t border-white/10 pt-2.5 text-sm">
         <span />
         <span />
-        <span className="flex items-center gap-1.5 text-[11px] font-bold text-muted uppercase">
+        <span className="flex items-center gap-1.5 text-xs font-bold text-muted">
           <span className="h-2 w-2 rounded-full" style={{ background: ALLY }} /> Your team
         </span>
-        <span className="flex items-center gap-1.5 text-[11px] font-bold text-muted uppercase">
+        <span className="flex items-center gap-1.5 text-xs font-bold text-muted">
           <span className="h-0 w-0 border-x-[5px] border-b-[7px] border-x-transparent" style={{ borderBottomColor: ENEMY }} /> Enemy
         </span>
         {ours.factors.map((factor, i) => {

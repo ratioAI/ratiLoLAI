@@ -6,24 +6,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
+  CalendarDays,
   Check,
   Clapperboard,
   Film,
   FolderOpen,
   Gamepad2,
+  Eraser,
   HardDrive,
   Loader2,
   Pencil,
   Scissors,
   Search,
   Send,
-  Sparkles,
+  SlidersHorizontal,
   Star,
   Trash2,
   X
 } from 'lucide-react'
-import type { CleanupPreview, Clip, ClipStorageInfo, ExportJob, SessionRecording } from '@shared/types'
+import type { CleanupPreview, Clip, ClipStorageInfo, ExportJob } from '@shared/types'
 import { monthOf, type HighlightPlan, type HighlightScope, type HighlightTier } from '@shared/highlights'
+import { MONTAGE_QUALITIES } from '@shared/montage'
+import { planExport } from '@shared/editProject'
+import { DEFAULT_MONTAGE, MONTAGE_QUALITY_IDS, type MontageSettings } from '@shared/recorder'
+import { renderExportImages } from '@/lib/clipCanvas'
 import {
   NO_CLIP_FILTER,
   clipDuration,
@@ -37,7 +43,7 @@ import {
   type ClipSort
 } from '@shared/clipLibrary'
 import { api, isDemo } from '@/lib/api'
-import { formatDate, formatDateTime } from '@/lib/format'
+import { formatDate } from '@/lib/format'
 import { useApp } from '@/lib/store'
 import { ChampIcon } from '@/components/icons'
 import { EmptyState, PageHeader, Spinner, formatBytes } from '@/components/Layout'
@@ -116,7 +122,7 @@ export function ShareToDiscord({ clip, primary }: { clip: Clip; primary?: boolea
       )}
       {notice && (
         <Modal onClose={() => setNotice(false)} label="Your own music" className="max-w-md p-6" z={140}>
-            <h2 className="mb-3 font-display text-xl font-extrabold">Your own music</h2>
+            <h2 className="mb-3 font-display text-xl font-bold">Your own music</h2>
             <p className="mb-5 text-sm leading-relaxed text-muted">
               This clip has a song you added yourself. When you share it, you are responsible for having the rights to that music – ratioAI
               cannot check that. This note is shown once.
@@ -146,7 +152,7 @@ export function ShareToDiscord({ clip, primary }: { clip: Clip; primary?: boolea
   )
 }
 
-const TIER_COLOR: Record<HighlightTier, string> = { S: '#f2c14e', A: '#c47bff', B: '#6ea4ff', C: '#8a93a6' }
+const TIER_COLOR: Record<HighlightTier, string> = { S: '#e3c27a', A: '#b4a3ee', B: '#7ea8d8', C: '#8d8aa1' }
 
 /** How worth watching a clip is: tier and score (see @shared/highlights). */
 export function HighlightBadge({ highlight, className = '' }: { highlight: NonNullable<Clip['highlight']>; className?: string }) {
@@ -169,44 +175,66 @@ const reasonOf = (reason: unknown): string =>
 
 /**
  * The highlight video of a game or a month: which clips it would show (with their scores and why),
- * a button that makes it (exported for Discord in the background) and, once it is done, play,
- * edit and share.
+ * how it is made (quality, format, style, music), a button that makes it in the background and,
+ * once it is done, play, edit and share.
  */
 export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPlay: (clip: Clip) => void }) {
+  const { settings, setSettings, data } = useApp()
   const [plan, setPlan] = useState<HighlightPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [job, setJob] = useState<ExportJob | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const montage: MontageSettings = settings?.recorder.montage ?? DEFAULT_MONTAGE
   const key = JSON.stringify(scope)
+  // the plan depends on the style (a hook, freeze frames) but not on the quality
+  const planKey = `${montage.style}|${montage.format}|${montage.music}`
   useEffect(() => {
     let current = true
     setLoading(true)
     setError(null)
     setJob(null)
+    const [style, format, music] = planKey.split('|') as [MontageSettings['style'], MontageSettings['format'], MontageSettings['music']]
     api
-      .highlightPlan(JSON.parse(key) as HighlightScope)
+      .highlightPlan(JSON.parse(key) as HighlightScope, { style, format, music })
       .then((next) => current && setPlan(next))
       .catch((reason: unknown) => current && setError(reasonOf(reason)))
       .finally(() => current && setLoading(false))
     return () => {
       current = false
     }
-  }, [key])
+  }, [key, planKey])
   useEffect(() => api.on('exportProgress', (next) => setJob((current) => (current && current.id === next.id ? next : current))), [])
+  /** The choice is kept for the next video. */
+  const choose = (patch: Partial<MontageSettings>) => {
+    if (!settings) return
+    const next = { ...montage, ...patch }
+    setSettings({ ...settings, recorder: { ...settings.recorder, montage: next } })
+    setJob(null)
+    void api
+      .saveSettings({ recorder: { ...settings.recorder, montage: next } })
+      .then(setSettings)
+      .catch(() => undefined)
+  }
   const create = async () => {
     setError(null)
+    setPreparing(true)
     try {
-      setJob(await api.createHighlightVideo(JSON.parse(key) as HighlightScope))
+      const draft = await api.highlightDraft(JSON.parse(key) as HighlightScope, montage)
+      // the emoji stickers are drawn here: only the window can turn them into pictures
+      const images = await renderExportImages(draft.project, planExport(draft.project), data)
+      setJob(await api.exportStart({ clipId: draft.clipId, project: draft.project, title: draft.title, images, standalone: draft.standalone }))
     } catch (reason) {
       setError(reasonOf(reason))
     }
+    setPreparing(false)
   }
   const running = !!job && (job.state === 'running' || job.state === 'paused')
   const picked = plan ? plan.picked.flatMap((id) => plan.clips.filter((clip) => clip.clipId === id)) : []
   return (
     <div className="rounded-xl border border-line bg-bg-2/60 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <Sparkles size={15} className="text-accent" />
+        <Film size={15} className="text-accent" />
         <span className="text-sm font-semibold">{'month' in scope ? 'Month recap' : 'Highlight video'}</span>
         {loading ? (
           <span className="flex items-center gap-1.5 text-xs text-muted">
@@ -245,17 +273,57 @@ export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPla
             </button>
           </>
         ) : (
-          <button className="btn btn-primary px-3 py-1.5 text-xs" disabled={loading || !picked.length} onClick={create}>
-            <Clapperboard size={13} /> {job?.state === 'error' || job?.state === 'cancelled' ? 'Try again' : 'Create video'}
+          <button className="btn btn-primary px-3 py-1.5 text-xs" disabled={loading || preparing || !picked.length} onClick={create}>
+            {preparing ? <Loader2 size={13} className="animate-spin" /> : <Clapperboard size={13} />}{' '}
+            {job?.state === 'error' || job?.state === 'cancelled' ? 'Try again' : 'Create video'}
           </button>
         )}
       </div>
+      {!!picked.length && !running && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span title={MONTAGE_QUALITIES[montage.quality].hint}>Quality</span>
+          <Select<MontageSettings['quality']>
+            label="Quality of the video"
+            value={montage.quality}
+            options={MONTAGE_QUALITY_IDS.map((id): [MontageSettings['quality'], string] => [id, MONTAGE_QUALITIES[id].label])}
+            onChange={(quality) => choose({ quality })}
+          />
+          <Select<MontageSettings['format']>
+            label="Format of the video"
+            value={montage.format}
+            options={[
+              ['16:9', 'Landscape 16:9'],
+              ['9:16', 'Vertical 9:16']
+            ]}
+            onChange={(format) => choose({ format })}
+          />
+          <Select<MontageSettings['style']>
+            label="Style of the cut"
+            value={montage.style}
+            options={[
+              ['tiktok', 'Short-video cut'],
+              ['clean', 'Clean cut']
+            ]}
+            onChange={(style) => choose({ style })}
+          />
+          <Select<MontageSettings['music']>
+            label="Music"
+            value={montage.music}
+            options={[
+              ['auto', 'Music: intro and outro only'],
+              ['off', 'No music']
+            ]}
+            onChange={(music) => choose({ music })}
+          />
+          <span className="min-w-0 truncate">{MONTAGE_QUALITIES[montage.quality].hint}</span>
+        </div>
+      )}
       {!!picked.length && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {picked.map((clip, i) => (
             <span
               key={clip.clipId}
-              className="flex items-center gap-1.5 rounded-lg bg-white/5 px-2 py-1 text-[11px]"
+              className="flex items-center gap-1.5 rounded-lg bg-white/5 px-2 py-1 text-xs"
               title={clip.reasons.length ? clip.reasons.join(' · ') : undefined}
             >
               <span className="text-muted tabular-nums">{i + 1}.</span>
@@ -263,7 +331,7 @@ export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPla
                 {clip.tier} {clip.score}
               </b>
               <span className="text-text">{clip.label}</span>
-              <span className="text-muted tabular-nums">{clock(clip.core.out - clip.core.in)}</span>
+              <span className="text-muted tabular-nums">{clock(clip.seconds)}</span>
             </span>
           ))}
         </div>
@@ -303,7 +371,7 @@ export function ClipGameLine({ clip, size = 22 }: { clip: Pick<Clip, 'game'>; si
       <span className="font-semibold tabular-nums">
         {kills}/<span className="text-loss">{deaths}</span>/{assists}
       </span>
-      <span className={`font-bold ${clip.game.win ? 'text-[#5fb4ff]' : 'text-[#ff7a62]'}`}>{clip.game.win ? 'W' : 'L'}</span>
+      <span className={`font-bold ${clip.game.win ? 'text-[#7fb0de]' : 'text-[#e08473]'}`}>{clip.game.win ? 'W' : 'L'}</span>
     </span>
   )
 }
@@ -374,7 +442,7 @@ function ClipCard({
       <div className="flex items-center gap-2 px-3 py-2.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold">{clipTitle(clip)}</div>
-          <div className="text-[11px] text-muted">
+          <div className="text-xs text-muted">
             {formatDate(clip.createdAt)} · {formatBytes(clip.bytes)}
           </div>
         </div>
@@ -386,17 +454,15 @@ function ClipCard({
 
 /**
  * The player: Space or K play/pause, J and L five seconds back and forth, the arrow keys one frame,
- * F favorite, Esc closes. `source` is a clip or a whole-game recording.
+ * F favorite, Esc closes. Whole games are recorded by °rec, not here.
  */
 export function ClipPlayer({
   clip,
-  session,
   onClose,
   onChanged,
   onDeleted
 }: {
-  clip?: Clip
-  session?: SessionRecording
+  clip: Clip
   onClose: () => void
   onChanged?: (clip: Clip) => void
   onDeleted?: () => void
@@ -406,12 +472,9 @@ export function ClipPlayer({
   const [title, setTitle] = useState(clip?.title ?? '')
   const [renaming, setRenaming] = useState(false)
   const [favorite, setFavorite] = useState(!!clip?.favorite)
-  // whole-game recordings: the stretch that becomes a clip
-  const [mark, setMark] = useState<{ in: number; out: number } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const url = clip?.url ?? session?.url ?? ''
+  const url = clip.url
 
   const toggleFavorite = useCallback(async () => {
     if (!clip) return
@@ -460,17 +523,8 @@ export function ClipPlayer({
     onDeleted?.()
     onClose()
   }
-  const now = (): number => video.current?.currentTime ?? 0
-  const saveMarked = async () => {
-    if (!session || !mark || mark.out <= mark.in) return
-    setBusy(true)
-    const saved = await api.clipFromRecording(session.id, mark.in * 1000, mark.out * 1000).catch(() => null)
-    setBusy(false)
-    setNote(saved ? `Clip saved (${clipDuration(saved.durationMs)})` : 'The clip could not be saved.')
-    if (saved) setMark(null)
-  }
-  const game = clip?.game ?? session?.game ?? null
-  const gameId = clip?.gameId ?? session?.gameId ?? null
+  const game = clip.game ?? null
+  const gameId = clip.gameId ?? null
 
   return (
     <div className="fixed inset-0 z-[120] flex items-center justify-center p-8" style={{ background: 'rgb(4 2 10 / 0.86)' }} onClick={onClose}>
@@ -495,8 +549,8 @@ export function ClipPlayer({
               }}
             />
           ) : (
-            <h2 className="min-w-0 flex-1 truncate font-display text-lg font-extrabold">
-              {clip ? title.trim() || clipKindLabel(clip.kind) : `Whole game · ${formatDateTime(session!.startedAt)}`}
+            <h2 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
+              {title.trim() || clipKindLabel(clip.kind)}
             </h2>
           )}
           {game && <ClipGameLine clip={{ game }} size={26} />}
@@ -520,28 +574,14 @@ export function ClipPlayer({
               <ShareToDiscord clip={clip} />
             </>
           )}
-          {session && (
-            <>
-              <button className="btn btn-ghost" onClick={() => setMark({ in: now(), out: mark && mark.out > now() ? mark.out : now() + 30 })}>
-                Set start
-              </button>
-              <button className="btn btn-ghost" onClick={() => setMark({ in: mark && mark.in < now() ? mark.in : Math.max(0, now() - 30), out: now() })}>
-                Set end
-              </button>
-              <button className="btn btn-primary" disabled={!mark || busy} onClick={saveMarked}>
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <Scissors size={15} />}
-                {mark ? `Save ${clipDuration((mark.out - mark.in) * 1000)} as a clip` : 'Save as a clip'}
-              </button>
-              {note && <span className="text-sm text-muted">{note}</span>}
-            </>
-          )}
+          {note && <span className="text-sm text-muted">{note}</span>}
           {gameId !== null && gameId > 0 && (
             <Link to={`/games/${gameId}`} className="btn btn-ghost">
               <Gamepad2 size={15} /> Game
             </Link>
           )}
           <span className="flex-1" />
-          <span className="hidden text-[11px] text-muted lg:block">Space play · J / L 5 s · ← → frame</span>
+          <span className="hidden text-xs text-muted lg:block">Space play · J / L 5 s · ← → frame</span>
           {clip && !isDemo && (
             <button className="btn btn-ghost" onClick={() => api.showClipInFolder(clip.id)}>
               <FolderOpen size={15} /> Show in folder
@@ -586,16 +626,15 @@ function StorageBar({ storage, onCleaned }: { storage: ClipStorageInfo | null; o
     <>
       <div className="flex items-center gap-3 text-xs text-muted">
         <HardDrive size={15} />
-        <div className="flex h-2 w-44 overflow-hidden rounded-full bg-panel-2" title={`Clips ${formatBytes(storage.clipBytes)} · whole games ${formatBytes(storage.sessionBytes)} · other ${formatBytes(storage.otherBytes)}`}>
-          <span style={{ width: share(storage.clipBytes), background: '#e58bff' }} />
-          <span style={{ width: share(storage.sessionBytes), background: '#6fe8ff' }} />
-          <span style={{ width: share(storage.otherBytes), background: '#7b6aa8' }} />
+        <div className="flex h-2 w-44 overflow-hidden rounded-full bg-panel-2" title={`Clips ${formatBytes(storage.clipBytes)} · other ${formatBytes(storage.otherBytes + storage.sessionBytes)}`}>
+          <span style={{ width: share(storage.clipBytes), background: 'var(--color-accent)' }} />
+          <span style={{ width: share(storage.otherBytes + storage.sessionBytes), background: 'rgb(205 210 235 / 0.28)' }} />
         </div>
         <span className={`tabular-nums ${over ? 'text-gold' : ''}`}>
           {formatBytes(storage.usedBytes)} / {formatBytes(storage.quotaBytes)}
         </span>
         <button className="btn btn-ghost px-2.5 py-1 text-xs" disabled={looking} onClick={() => void look()}>
-          {looking ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} Clean up
+          {looking ? <Loader2 size={13} className="animate-spin" /> : <Eraser size={13} />} Clean up
         </button>
         {error && !preview && (
           <span className="max-w-56 truncate text-loss" title={error}>
@@ -605,7 +644,7 @@ function StorageBar({ storage, onCleaned }: { storage: ClipStorageInfo | null; o
       </div>
       {preview && (
         <Modal onClose={() => setPreview(null)} label="Clean up" className="max-w-lg p-6">
-            <h2 className="mb-3 font-display text-xl font-extrabold">Clean up</h2>
+            <h2 className="mb-3 font-display text-xl font-bold">Clean up</h2>
             {preview.items.length ? (
               <>
                 <p className="mb-3 text-sm text-muted">
@@ -623,7 +662,7 @@ function StorageBar({ storage, onCleaned }: { storage: ClipStorageInfo | null; o
                 </ul>
               </>
             ) : (
-              <p className="mb-4 text-sm text-muted">Nothing to clean up: there are no leftovers and no expired whole-game recordings.</p>
+              <p className="mb-4 text-sm text-muted">Nothing to clean up: there are no leftovers.</p>
             )}
             {preview.overQuota && (
               <p className="mb-4 text-sm text-gold">Your clips alone are above the limit. Delete some, or raise the limit in the settings.</p>
@@ -678,68 +717,15 @@ function Select<T extends string | number>({ value, options, onChange, label }: 
   )
 }
 
-/** A whole-game recording: play it, keep it past the cleanup, or delete it. */
-export function SessionRow({ session, onPlay, onChanged }: { session: SessionRecording; onPlay: () => void; onChanged: () => void }) {
-  const daysLeft = session.expiresAt === null ? null : Math.ceil((session.expiresAt - Date.now()) / 86_400_000)
-  const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState(false)
-  return (
-    <div className="panel flex items-center gap-4 p-3">
-      <button className="btn btn-ghost px-2.5" onClick={onPlay} title="Play">
-        <Film size={16} />
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold">{formatDateTime(session.startedAt)}</div>
-        <div className="text-[11px] text-muted">
-          {clipDuration(session.durationMs)} · {formatBytes(session.bytes)} ·{' '}
-          {session.kept ? 'kept' : daysLeft !== null && daysLeft > 0 ? `deleted in ${daysLeft} d` : 'deleted with the next cleanup'}
-        </div>
-      </div>
-      <ClipGameLine clip={{ game: session.game }} />
-      <button
-        className={`btn ${session.kept ? 'btn-primary' : 'btn-ghost'}`}
-        disabled={busy}
-        title={session.kept ? 'Kept: the cleanup never deletes it' : 'Keep it past the automatic cleanup'}
-        onClick={async () => {
-          setBusy(true)
-          await api.keepRecording(session.id, !session.kept).catch(() => undefined)
-          setBusy(false)
-          onChanged()
-        }}
-      >
-        <Check size={15} /> {session.kept ? 'Kept' : 'Keep'}
-      </button>
-      <button className="btn btn-ghost text-loss" onClick={() => setConfirming(true)}>
-        <Trash2 size={15} /> Delete
-      </button>
-      {confirming && (
-        <ConfirmDialog
-          title="Delete this recording?"
-          onConfirm={async () => {
-            await api.deleteRecording(session.id)
-            setConfirming(false)
-            onChanged()
-          }}
-          onCancel={() => setConfirming(false)}
-        >
-          The whole game ({clipDuration(session.durationMs)}, {formatBytes(session.bytes)}) is removed from the disk for good. Clips you
-          already cut from it stay.
-        </ConfirmDialog>
-      )}
-    </div>
-  )
-}
-
 export function Clips() {
   const { data } = useApp()
   const [clips, setClips] = useState<Clip[] | null>(null)
-  const [sessions, setSessions] = useState<SessionRecording[]>([])
   const [storage, setStorage] = useState<ClipStorageInfo | null>(null)
-  const [tab, setTab] = useState<'clips' | 'sessions'>('clips')
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [filter, setFilter] = useState<ClipFilter>(NO_CLIP_FILTER)
   const [sort, setSort] = useState<ClipSort>('newest')
   const [selected, setSelected] = useState<Set<number>>(new Set())
-  const [open, setOpen] = useState<{ clip?: Clip; session?: SessionRecording } | null>(null)
+  const [open, setOpen] = useState<Clip | null>(null)
   const [recap, setRecap] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -752,7 +738,6 @@ export function Clips() {
         setLoadError(null)
       })
       .catch((reason) => setLoadError(reason instanceof Error ? reason.message : String(reason)))
-    void api.listRecordings().then(setSessions).catch(() => undefined)
     void api.clipStorage().then(setStorage).catch(() => undefined)
   }, [])
   useEffect(() => {
@@ -799,21 +784,11 @@ export function Clips() {
   }
   const selectedBytes = (clips ?? []).filter((clip) => selected.has(clip.id)).reduce((sum, clip) => sum + clip.bytes, 0)
   const filtered = JSON.stringify(filter) !== JSON.stringify(NO_CLIP_FILTER)
+  // champion, mode, date and favorites live in the filter menu; the button shows how many are on
+  const menuFilters = [filter.championId !== null, filter.mode !== null, filter.days !== null, filter.favorites].filter(Boolean).length
 
   let body: ReactNode
-  if (tab === 'sessions') {
-    body = sessions.length ? (
-      <div className="stagger space-y-2">
-        {sessions.map((session) => (
-          <SessionRow key={session.id} session={session} onPlay={() => setOpen({ session })} onChanged={load} />
-        ))}
-      </div>
-    ) : (
-      <EmptyState icon={<Film size={28} />} title="No whole-game recordings">
-        Switch the mode to “Whole game” in Settings › Clips to keep entire games. They are deleted after a few days unless you keep them.
-      </EmptyState>
-    )
-  } else if (!clips) {
+  if (!clips) {
     // still reading the library (or it failed) – not the same as "no clips yet"
     body = loadError ? (
       <EmptyState icon={<Clapperboard size={28} />} title="The clips could not be loaded">
@@ -851,7 +826,7 @@ export function Clips() {
             clip={clip}
             selecting={selected.size > 0}
             selected={selected.has(clip.id)}
-            onOpen={() => setOpen({ clip })}
+            onOpen={() => setOpen(clip)}
             onSelect={() => toggle(clip.id)}
             onFavorite={() => void favorite(clip)}
           />
@@ -861,28 +836,12 @@ export function Clips() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-7xl p-8">
+    <div className="page-enter mx-auto max-w-6xl p-8">
       <PageHeader title="Clips">
         <StorageBar storage={storage} onCleaned={load} />
-        <div className="flex rounded-xl border border-line bg-bg-2 p-1">
-          {(
-            [
-              ['clips', `Clips${clips ? ` · ${clips.length}` : ''}`],
-              ['sessions', `Whole games${sessions.length ? ` · ${sessions.length}` : ''}`]
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => setTab(key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${tab === key ? 'bg-panel-2 text-accent' : 'text-muted'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
         {!!clips?.length && (
           <button className={`btn ${recap ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setRecap(!recap)} title="The best clips of a month as one video">
-            <Sparkles size={15} /> Month recap
+            <CalendarDays size={15} /> Month recap
           </button>
         )}
         {!isDemo && (
@@ -892,9 +851,9 @@ export function Clips() {
         )}
       </PageHeader>
 
-      {recap && tab === 'clips' && !!clips?.length && <MonthRecap clips={clips} onPlay={(clip) => setOpen({ clip })} />}
+      {recap && !!clips?.length && <MonthRecap clips={clips} onPlay={setOpen} />}
 
-      {tab === 'clips' && !!clips?.length && (
+      {!!clips?.length && (
         <div className="mb-5 flex flex-wrap items-center gap-2">
           <label className="relative">
             <Search size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" />
@@ -917,30 +876,51 @@ export function Clips() {
               </button>
             ))}
           </div>
-          <Select<number>
-            label="Champion"
-            value={filter.championId ?? 0}
-            options={[[0, 'All champions'], ...facets.champions.map(({ id, count }): [number, string] => [id, `${championName(id) || id} (${count})`])]}
-            onChange={(id) => set({ championId: id || null })}
-          />
-          <Select<string>
-            label="Mode"
-            value={filter.mode ?? ''}
-            options={[['', 'All modes'], ...facets.modes.map(({ mode, count }): [string, string] => [mode, `${MODE[mode] ?? mode} (${count})`])]}
-            onChange={(mode) => set({ mode: mode || null })}
-          />
-          <Select<number>
-            label="Date"
-            value={filter.days ?? 0}
-            options={DATES.map(([days, label]): [number, string] => [days ?? 0, label])}
-            onChange={(days) => set({ days: days || null })}
-          />
-          <button
-            onClick={() => set({ favorites: !filter.favorites })}
-            className={`btn px-2.5 py-1.5 text-xs ${filter.favorites ? 'btn-primary' : 'btn-ghost'}`}
-          >
-            <Star size={13} fill={filter.favorites ? 'currentColor' : 'none'} /> Favorites
-          </button>
+          <div className="relative">
+            <button
+              className={`btn px-2.5 py-1.5 text-xs ${menuFilters ? 'btn-primary' : 'btn-ghost'}`}
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              <SlidersHorizontal size={13} /> Filter{menuFilters ? ` · ${menuFilters}` : ''}
+            </button>
+            {filtersOpen && (
+              <FilterMenu onClose={() => setFiltersOpen(false)}>
+                <Select<number>
+                  label="Champion"
+                  value={filter.championId ?? 0}
+                  options={[[0, 'All champions'], ...facets.champions.map(({ id, count }): [number, string] => [id, `${championName(id) || id} (${count})`])]}
+                  onChange={(id) => set({ championId: id || null })}
+                />
+                <Select<string>
+                  label="Mode"
+                  value={filter.mode ?? ''}
+                  options={[['', 'All modes'], ...facets.modes.map(({ mode, count }): [string, string] => [mode, `${MODE[mode] ?? mode} (${count})`])]}
+                  onChange={(mode) => set({ mode: mode || null })}
+                />
+                <Select<number>
+                  label="Date"
+                  value={filter.days ?? 0}
+                  options={DATES.map(([days, label]): [number, string] => [days ?? 0, label])}
+                  onChange={(days) => set({ days: days || null })}
+                />
+                <button
+                  onClick={() => set({ favorites: !filter.favorites })}
+                  className={`btn justify-center px-2.5 py-1.5 text-xs ${filter.favorites ? 'btn-primary' : 'btn-ghost'}`}
+                >
+                  <Star size={13} fill={filter.favorites ? 'currentColor' : 'none'} /> Only favorites
+                </button>
+                {menuFilters > 0 && (
+                  <button
+                    className="text-xs text-muted hover:text-text"
+                    onClick={() => set({ championId: null, mode: null, days: null, favorites: false })}
+                  >
+                    Reset filters
+                  </button>
+                )}
+              </FilterMenu>
+            )}
+          </div>
           <span className="flex-1" />
           {selected.size > 0 ? (
             <>
@@ -983,9 +963,8 @@ export function Clips() {
 
       {open && (
         <ClipPlayer
-          key={open.clip ? `c${open.clip.id}` : `s${open.session!.id}`}
-          clip={open.clip}
-          session={open.session}
+          key={open.id}
+          clip={open}
           onClose={() => {
             setOpen(null)
             load()
@@ -998,43 +977,36 @@ export function Clips() {
   )
 }
 
-/** The clips of one game and its whole-game recording, on the game's page. */
+/** The clips of one game, on the game's page. */
 export function GameClips({ gameId }: { gameId: number }) {
   const [clips, setClips] = useState<Clip[]>([])
-  const [session, setSession] = useState<SessionRecording | null>(null)
-  const [open, setOpen] = useState<{ clip?: Clip; session?: SessionRecording } | null>(null)
+  const [open, setOpen] = useState<Clip | null>(null)
   const load = useCallback(() => {
     void api.listClips().then((all) => setClips(all.filter((clip) => clip.gameId === gameId).sort((a, b) => a.startMs - b.startMs)))
-    void api.gameRecording(gameId).then(setSession)
   }, [gameId])
   useEffect(() => {
     load()
     const unsubscribers = [api.on('clipSaved', load), api.on('highlightsScored', load)]
     return () => unsubscribers.forEach((off) => off())
   }, [load])
-  if (!clips.length && !session) return null
+  if (!clips.length) return null
   return (
     <div className="panel mb-4 px-4 py-3">
       <div className="mb-2 flex items-center gap-3">
-        <h2 className="text-xs font-bold text-muted uppercase">Clips of this game</h2>
+        <h2 className="text-xs font-bold text-muted">Clips of this game</h2>
         <Link to="/clips" className="ml-auto text-xs text-muted hover:text-text">
           All clips
         </Link>
       </div>
-      {session && (
-        <div className="mb-3">
-          <SessionRow session={session} onPlay={() => setOpen({ session })} onChanged={load} />
-        </div>
-      )}
       {clips.some((clip) => clip.kind !== 'export') && (
         <div className="mb-3">
-          <HighlightVideo scope={{ gameId }} onPlay={(clip) => setOpen({ clip })} />
+          <HighlightVideo scope={{ gameId }} onPlay={setOpen} />
         </div>
       )}
       {clips.length > 0 && (
         <div className="flex gap-3 overflow-x-auto pb-1">
           {clips.map((clip) => (
-            <button key={clip.id} className="group relative w-52 shrink-0 overflow-hidden rounded-xl bg-black text-left" onClick={() => setOpen({ clip })}>
+            <button key={clip.id} className="group relative w-52 shrink-0 overflow-hidden rounded-xl bg-black text-left" onClick={() => setOpen(clip)}>
               {clip.thumbUrl ? (
                 <img src={clip.thumbUrl} alt="" loading="lazy" className="aspect-video w-full object-cover transition group-hover:brightness-125" />
               ) : (
@@ -1051,9 +1023,8 @@ export function GameClips({ gameId }: { gameId: number }) {
       )}
       {open && (
         <ClipPlayer
-          key={open.clip ? `c${open.clip.id}` : 's'}
-          clip={open.clip}
-          session={open.session}
+          key={open.id}
+          clip={open}
           onClose={() => {
             setOpen(null)
             load()
@@ -1061,6 +1032,33 @@ export function GameClips({ gameId }: { gameId: number }) {
           onDeleted={load}
         />
       )}
+    </div>
+  )
+}
+
+/** Small popover under the Filter button. Closes on Escape or a click outside. */
+function FilterMenu({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const onDown = (event: MouseEvent) => {
+      if (ref.current && !ref.current.parentElement?.contains(event.target as Node)) onClose()
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        onClose()
+      }
+    }
+    window.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [onClose])
+  return (
+    <div ref={ref} className="panel absolute top-full left-0 z-40 mt-2 flex w-64 flex-col gap-2 p-3" style={{ background: "#12131d" }}>
+      {children}
     </div>
   )
 }
