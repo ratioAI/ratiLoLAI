@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Clip } from '../src/shared/types'
 import type { MonthRecap, RecapMoment } from '../src/shared/recap'
-import { clipForMoment, momentGames, monthTitle, storyClips, winsQuiz } from '../src/shared/wrapped'
+import { clipForMoment, momentFigure, momentGames, monthReceipt, monthTitle, storyClips, winsQuiz } from '../src/shared/wrapped'
 
 let nextId = 1
 function clip(gameId: number | null, patch: Partial<Clip> = {}): Clip {
@@ -27,7 +27,18 @@ function clip(gameId: number | null, patch: Partial<Clip> = {}): Clip {
 const scored = (score: number): Clip['highlight'] => ({ score, tier: score >= 80 ? 'S' : 'B', label: '' })
 
 function recap(moments: RecapMoment[], patch: Partial<MonthRecap> = {}): MonthRecap {
-  return { year: 2026, month: 11, games: 10, wins: 5, seconds: 18_000, gameIds: [1, 2, 3, 4, 5], moments, ...patch }
+  return {
+    year: 2026,
+    month: 11,
+    games: 10,
+    wins: 5,
+    seconds: 18_000,
+    gameIds: [1, 2, 3, 4, 5],
+    results: [true, false, true, false, true],
+    totals: { kills: 50, deaths: 40, assists: 70, damage: 180_000, gold: 95_000, pentas: 0, champions: 3, longest: 2400 },
+    moments,
+    ...patch
+  }
 }
 
 describe('momentGames', () => {
@@ -124,5 +135,26 @@ describe('winsQuiz', () => {
     expect(winsQuiz(recap([], { games: 3, wins: 0 }))!.options).toEqual([0, 1, 2])
     expect(winsQuiz(recap([], { games: 3, wins: 3 }))!.options).toEqual([1, 2, 3])
     expect(winsQuiz(recap([], { games: 2, wins: 1 }))).toBeNull()
+  })
+})
+
+describe('monthReceipt', () => {
+  it('adds the month up, with the title as the total and the games as a barcode', () => {
+    const receipt = monthReceipt(recap([{ kind: 'mvpKing', value: 3, me: true }]))
+    const row = (label: string) => receipt.rows.find((entry) => entry.label === label)?.value
+    expect(row('Won / lost')).toBe('5 / 5')
+    expect(row('Time played')).toBe('5 h 0 min')
+    expect(row('KDA')).toBe('3.00')
+    expect(row('Damage dealt')).toBe('180k')
+    expect(row('Longest game')).toBe('40:00')
+    expect(row('Pentakills')).toBeUndefined()
+    expect(receipt.total).toBe('The Carry')
+    expect(receipt.barcode).toEqual([true, false, true, false, true])
+  })
+})
+
+describe('momentFigure', () => {
+  it('writes the nemesis as your record against it', () => {
+    expect(momentFigure({ kind: 'nemesis', value: 4, extra: 5, championId: 4 })).toBe('1–4')
   })
 })

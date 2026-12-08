@@ -200,6 +200,28 @@ describe('monthRecap', () => {
   })
 })
 
+describe('nemesis and totals', () => {
+  it('names the enemy champion that beat you more often than not', () => {
+    const games = [game({ win: false }), game({ win: true }), game({ win: false }), game({ win: false })]
+    expect(moment(games, 'nemesis')).toMatchObject({ championId: 4, value: 3, extra: 4, gameId: games[3].gameId })
+    expect(recapLine(moment(games, 'nemesis')!, champName)).toBe('Twisted Fate beat you 3 times in 4 games')
+  })
+
+  it('has no nemesis when you won at least half of the games against it', () => {
+    expect(kinds([game({ win: false }), game({ win: true }), game({ win: false }), game({ win: true })])).not.toContain('nemesis')
+  })
+
+  it('adds up your own numbers of the month', () => {
+    const recap = monthRecap(
+      [game({ me: { kills: 10, pentas: 1 } }), game({ win: false, duration: 1800, me: { championId: 7 } })],
+      2026,
+      11
+    )!
+    expect(recap.results).toEqual([true, false])
+    expect(recap.totals).toEqual({ kills: 15, deaths: 10, assists: 10, damage: 20000, gold: 20000, pentas: 1, champions: 2, longest: 1800 })
+  })
+})
+
 describe('recapView', () => {
   it('opens the newest month unless another one with games is asked for', () => {
     const games = [game({ month: 9 }), game({ month: 10 }), game({ month: 10 })]

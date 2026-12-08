@@ -2,11 +2,12 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import { ChevronDown, Volume2, VolumeX, X } from 'lucide-react'
 import type { Clip } from '@shared/types'
 import { monthName, recapLine, recapTitle, type MonthRecap } from '@shared/recap'
-import { momentFigure, monthTitle, storyClips, winsQuiz, type StoryClips } from '@shared/wrapped'
+import { momentFigure, monthReceipt, monthTitle, storyClips, winsQuiz, type StoryClips } from '@shared/wrapped'
 import { api } from '@/lib/api'
 import { useApp, useGameData } from '@/lib/store'
 import { pct } from '@/lib/format'
 import { ChampIcon } from './icons'
+import { RecapReceipt } from './RecapReceipt'
 
 // the Clips page is loaded on its own; the finale only needs two of its parts
 const HighlightVideo = lazy(() => import('@/pages/Clips').then((module) => ({ default: module.HighlightVideo })))
@@ -184,6 +185,17 @@ export function RecapStory({ recap, onClose, onOpenGame, onSlide }: RecapStoryPr
         <p className="text-lg text-white/80">This month you were</p>
         <h2 className="mt-2 font-display text-6xl leading-none font-semibold text-white">{title.title}</h2>
         <p className="mt-4 text-lg text-white/85">{title.line}</p>
+      </>
+    )
+  })
+
+  slides.push({
+    key: 'receipt',
+    clip: story.best[1] ?? story.opener,
+    body: (
+      <>
+        <h2 className="mb-6 font-display text-4xl font-semibold text-white">Your month, itemised</h2>
+        <RecapReceipt receipt={monthReceipt(recap)} month={monthName(recap.year, recap.month)} />
       </>
     )
   })
