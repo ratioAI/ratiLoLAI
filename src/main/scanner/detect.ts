@@ -269,6 +269,47 @@ export function signatureChanged(previous: number[][] | null, current: number[][
 }
 
 // ---------------------------------------------------------------------------
+// Which card was picked
+// ---------------------------------------------------------------------------
+
+/** Where the cursor was at a moment, relative to the display with the cards (DIP). */
+export interface CursorSample {
+  at: number
+  x: number
+  y: number
+}
+
+/**
+ * How far back the cursor counts. The cards stay on screen for a moment after the click (they
+ * animate away), and by the time they are gone the cursor is often somewhere else already: in the
+ * games of 2026-11-21 that lost six of eight picks. So the card the cursor was on last, shortly
+ * before the cards went, is the pick.
+ */
+export const PICK_TRAIL_MS = 2000
+
+/**
+ * The card the cursor was on last before the cards disappeared: its index and how long before
+ * `lastSeenAt` (the last look that still showed the cards) that was, in ms (0 if after it). Null
+ * when the cursor wasn't on a card in the last PICK_TRAIL_MS, which means the selection was closed
+ * with the button below.
+ */
+export function cardFromTrail(
+  trail: CursorSample[],
+  rects: { x: number; y: number; width: number; height: number }[],
+  lastSeenAt: number
+): { index: number; ago: number } | null {
+  for (let i = trail.length - 1; i >= 0; i--) {
+    const sample = trail[i]
+    if (sample.at < lastSeenAt - PICK_TRAIL_MS) break
+    const index = rects.findIndex(
+      (rect) => sample.x >= rect.x && sample.x <= rect.x + rect.width && sample.y >= rect.y && sample.y <= rect.y + rect.height
+    )
+    if (index >= 0) return { index, ago: Math.max(0, lastSeenAt - sample.at) }
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
 // When to look at the screen at all
 // ---------------------------------------------------------------------------
 

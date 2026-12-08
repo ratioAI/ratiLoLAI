@@ -38,6 +38,10 @@ describe('MayhemService', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'rc-mayhem-')), 'mayhem.json')
     serve(POOL)
     await new MayhemService(file, 'en_US').get()
+    // a day old, so the next start has to download
+    const saved = JSON.parse(readFileSync(file, 'utf8'))
+    saved.data.fetchedAt -= 24 * 3600 * 1000
+    writeFileSync(file, JSON.stringify(saved))
     const good = readFileSync(file, 'utf8')
 
     serve(null)
@@ -48,6 +52,34 @@ describe('MayhemService', () => {
     expect(readFileSync(file, 'utf8')).toBe(good)
     expect(logs[0]).toMatch(/download failed \(no augments in the answer \(client list 1, Mayhem pool missing, pick rates missing\)\) – using the saved copy/)
     // no new download right away, the saved copy stands in for a while
+    const calls = vi.mocked(fetch).mock.calls.length
+    await service.get()
+    expect(vi.mocked(fetch).mock.calls.length).toBe(calls)
+  })
+
+  it('answers from a recent saved copy at once and downloads in the background', async () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'rc-mayhem-')), 'mayhem.json')
+    serve(POOL)
+    await new MayhemService(file, 'en_US').get()
+    const good = readFileSync(file, 'utf8')
+
+    // the sources never answer in time: the saved copy must not wait for them
+    const waiting: ((reason: Error) => void)[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise((_resolve, reject) => waiting.push(reject)))
+    )
+    const logs: string[] = []
+    const service = new MayhemService(file, 'en_US', (message) => logs.push(message))
+    expect(Object.keys((await service.get()).augments)).toEqual(['1205'])
+    expect(vi.mocked(fetch)).toHaveBeenCalled()
+    expect(logs).toEqual([])
+
+    for (const fail of waiting) fail(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }))
+    await vi.waitFor(() => expect(logs).toHaveLength(1))
+    expect(logs[0]).toMatch(/download failed \(fetch failed: ENOTFOUND\) – using the saved copy/)
+    expect(readFileSync(file, 'utf8')).toBe(good)
+    // and no new download with every call
     const calls = vi.mocked(fetch).mock.calls.length
     await service.get()
     expect(vi.mocked(fetch).mock.calls.length).toBe(calls)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Crown, History, Info, Loader2, Orbit, Send, Skull, Sparkles, Trophy, X } from 'lucide-react'
+import { CalendarDays, Crown, History, Info, Loader2, Orbit, Send, Skull, Sparkles, Trophy, X } from 'lucide-react'
 import type { AchievementState, GameListEntry } from '@shared/types'
 import { explainImpact, teamBlame, type GameSummary, type SummaryPlayer } from '@shared/summary'
 import { makeTierLookup, summaryAugmentTiers, type TierLookup } from '@shared/mayhem'
@@ -107,6 +107,9 @@ export function Games() {
         </Link>
         <Link to="/games/leaderboard" className="btn btn-ghost">
           <Trophy size={15} /> Leaderboard
+        </Link>
+        <Link to="/games/recap" className="btn btn-ghost">
+          <CalendarDays size={15} /> Recap
         </Link>
         <Link to="/games/map" className="btn btn-ghost">
           <Orbit size={15} /> Star map

@@ -15,6 +15,7 @@ import {
   type CherryAugment
 } from '@shared/mayhem'
 import { buildSummary, teamBlame, type GameSummary } from '@shared/summary'
+import { recapView } from '@shared/recap'
 import { leaderboardFromSummaries } from '@shared/leaderboard'
 import { encounterStatsFromSummaries, toEncounter } from '@shared/encounters'
 import { ACHIEVEMENTS, evaluateAchievements, goalOf } from '@shared/achievements'
@@ -22,12 +23,12 @@ import { makeTierLookup, summaryAugmentTiers } from '@shared/mayhem'
 import { UNIVERSE } from '@shared/universe'
 import { isDiscordWebhook } from '@shared/discordPayload'
 import { estimateExportMb, planExport, projectDuration, type EditProject } from '@shared/editProject'
-import { DEFAULT_RECORDER, ENCODERS, mergeRecorderSettings, type EncoderProbe } from '@shared/recorder'
+import { DEFAULT_RECORDER, ENCODERS, mergeRecorderSettings, normalizeMontage, type EncoderProbe, type MontageSettings } from '@shared/recorder'
+import { buildMontage } from '@shared/montage'
 import {
-  buildHighlightProject,
   monthRange,
   pickHighlights,
-  reelSeconds,
+  cutSeconds,
   scoreHighlight,
   REEL_GAME,
   REEL_MONTH,
@@ -575,7 +576,7 @@ export function createMockApi(): RcApi {
   const champSelect = async (): Promise<ChampSelectState> => demoChampSelect(await getStatic())
 
   /** The demo's highlight video: the demo clips have no game feed or sound, so they are judged by their kind. */
-  const demoHighlights = (scope: HighlightScope): { plan: HighlightPlan; project: EditProject | null } => {
+  const demoHighlights = (scope: HighlightScope, options?: Partial<MontageSettings>): { plan: HighlightPlan; project: EditProject | null } => {
     const range = 'month' in scope ? monthRange(scope.month) : null
     const clips = demoClips().filter(
       (clip) => clip.kind !== 'export' && ('gameId' in scope ? clip.gameId === scope.gameId : !!range && clip.createdAt >= range.from && clip.createdAt < range.to)
@@ -593,6 +594,15 @@ export function createMockApi(): RcApi {
     const picked = pickHighlights(reel, month ? REEL_MONTH : REEL_GAME)
     const title = month ? `Recap ${scope.month}` : 'Highlights'
     const ids = new Set(picked.map((clip) => clip.score.clipId))
+    const project = buildMontage(picked, {
+      kind: month ? 'month' : 'game',
+      text: { title: title.toUpperCase() },
+      settings: normalizeMontage(options, settings.recorder.montage),
+      // the demo clips have no sound
+      silent: true,
+      win: month ? null : true,
+      seed: picked.reduce((sum, clip) => sum + clip.score.clipId, 0)
+    })
     return {
       plan: {
         scope,
@@ -601,12 +611,12 @@ export function createMockApi(): RcApi {
         clips: reel
           .map(({ score }) => ({ ...score, picked: ids.has(score.clipId) }))
           .sort((a, b) => b.score - a.score)
-          .map(({ clipId, score, tier, label, reasons, core, picked: isPicked }) => ({ clipId, score, tier, label, reasons, core, picked: isPicked })),
+          .map(({ clipId, score, tier, label, reasons, core, cuts, mood, picked: isPicked }) => ({ clipId, score, tier, label, reasons, core, seconds: Math.round(cutSeconds({ cuts }) * 10) / 10, mood, picked: isPicked })),
         picked: picked.map((clip) => clip.score.clipId),
-        seconds: reelSeconds(picked),
+        seconds: project ? Math.round(projectDuration(project) * 10) / 10 : 0,
         empty: !clips.length ? 'No clips here.' : picked.length ? null : 'Nothing here is worth a highlight video yet.'
       },
-      project: buildHighlightProject(picked, month ? 'month' : 'game', { title: title.toUpperCase() })
+      project
     }
   }
 
@@ -792,11 +802,11 @@ export function createMockApi(): RcApi {
       }
     },
     exportStatus: async () => (demoJob ? { ...demoJob } : null),
-    highlightPlan: async (scope) => demoHighlights(scope).plan,
-    createHighlightVideo: async (scope) => {
-      const { plan, project } = demoHighlights(scope)
+    highlightPlan: async (scope, options) => demoHighlights(scope, options).plan,
+    highlightDraft: async (scope, options) => {
+      const { plan, project } = demoHighlights(scope, options)
       if (!project) throw new Error(plan.empty ?? 'Nothing here is worth a highlight video yet.')
-      return api.exportStart({ clipId: plan.picked[0], project, title: plan.title, images: {}, standalone: 'month' in scope })
+      return { plan, project, clipId: plan.picked[0], title: plan.title, standalone: 'month' in scope }
     },
     shareClipToDiscord: async () => ({ ok: true, message: 'Web demo: nothing is sent to Discord.' }),
     copyClipFile: async () => false,
@@ -889,6 +899,7 @@ export function createMockApi(): RcApi {
     getGame: async (gameId) => demoHistory().find((summary) => summary.gameId === gameId) ?? demoHistory()[0],
     fillGameEffort: async (gameId) => demoHistory().find((summary) => summary.gameId === gameId) ?? demoHistory()[0],
     getLeaderboard: async () => leaderboardFromSummaries(demoHistory()),
+    getRecap: async (year, month) => recapView(demoHistory(), year, month),
     getAchievements: async (): Promise<AchievementState[]> => {
       const [mayhem, statics] = await Promise.all([getMayhem(), getStatic()]).catch(() => [null, null] as const)
       const tierOf = mayhem && statics ? makeTierLookup(mayhem, statics) : null
@@ -1015,6 +1026,12 @@ export function createMockApi(): RcApi {
       }
     },
     resetStats: async () => undefined,
+    exportStats: async () => {
+      throw new Error('Web demo: the statistics here are made up, there is nothing to export.')
+    },
+    importStats: async () => {
+      throw new Error('Web demo: files can only be imported in the desktop app.')
+    },
     clientStatus: async () => client,
     champSelect: async () => (window.location.hash.includes('demo-live') ? null : champSelect()),
     importBuild: async (championId) => {

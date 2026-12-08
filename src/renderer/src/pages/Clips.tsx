@@ -24,6 +24,10 @@ import {
 } from 'lucide-react'
 import type { CleanupPreview, Clip, ClipStorageInfo, ExportJob, SessionRecording } from '@shared/types'
 import { monthOf, type HighlightPlan, type HighlightScope, type HighlightTier } from '@shared/highlights'
+import { MONTAGE_QUALITIES } from '@shared/montage'
+import { planExport } from '@shared/editProject'
+import { DEFAULT_MONTAGE, MONTAGE_QUALITY_IDS, type MontageSettings } from '@shared/recorder'
+import { renderExportImages } from '@/lib/clipCanvas'
 import {
   NO_CLIP_FILTER,
   clipDuration,
@@ -169,37 +173,59 @@ const reasonOf = (reason: unknown): string =>
 
 /**
  * The highlight video of a game or a month: which clips it would show (with their scores and why),
- * a button that makes it (exported for Discord in the background) and, once it is done, play,
- * edit and share.
+ * how it is made (quality, format, style, music), a button that makes it in the background and,
+ * once it is done, play, edit and share.
  */
 export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPlay: (clip: Clip) => void }) {
+  const { settings, setSettings, data } = useApp()
   const [plan, setPlan] = useState<HighlightPlan | null>(null)
   const [loading, setLoading] = useState(true)
   const [job, setJob] = useState<ExportJob | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const montage: MontageSettings = settings?.recorder.montage ?? DEFAULT_MONTAGE
   const key = JSON.stringify(scope)
+  // the plan depends on the style (a hook, freeze frames) but not on the quality
+  const planKey = `${montage.style}|${montage.format}|${montage.music}`
   useEffect(() => {
     let current = true
     setLoading(true)
     setError(null)
     setJob(null)
+    const [style, format, music] = planKey.split('|') as [MontageSettings['style'], MontageSettings['format'], MontageSettings['music']]
     api
-      .highlightPlan(JSON.parse(key) as HighlightScope)
+      .highlightPlan(JSON.parse(key) as HighlightScope, { style, format, music })
       .then((next) => current && setPlan(next))
       .catch((reason: unknown) => current && setError(reasonOf(reason)))
       .finally(() => current && setLoading(false))
     return () => {
       current = false
     }
-  }, [key])
+  }, [key, planKey])
   useEffect(() => api.on('exportProgress', (next) => setJob((current) => (current && current.id === next.id ? next : current))), [])
+  /** The choice is kept for the next video. */
+  const choose = (patch: Partial<MontageSettings>) => {
+    if (!settings) return
+    const next = { ...montage, ...patch }
+    setSettings({ ...settings, recorder: { ...settings.recorder, montage: next } })
+    setJob(null)
+    void api
+      .saveSettings({ recorder: { ...settings.recorder, montage: next } })
+      .then(setSettings)
+      .catch(() => undefined)
+  }
   const create = async () => {
     setError(null)
+    setPreparing(true)
     try {
-      setJob(await api.createHighlightVideo(JSON.parse(key) as HighlightScope))
+      const draft = await api.highlightDraft(JSON.parse(key) as HighlightScope, montage)
+      // the emoji stickers are drawn here: only the window can turn them into pictures
+      const images = await renderExportImages(draft.project, planExport(draft.project), data)
+      setJob(await api.exportStart({ clipId: draft.clipId, project: draft.project, title: draft.title, images, standalone: draft.standalone }))
     } catch (reason) {
       setError(reasonOf(reason))
     }
+    setPreparing(false)
   }
   const running = !!job && (job.state === 'running' || job.state === 'paused')
   const picked = plan ? plan.picked.flatMap((id) => plan.clips.filter((clip) => clip.clipId === id)) : []
@@ -245,11 +271,51 @@ export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPla
             </button>
           </>
         ) : (
-          <button className="btn btn-primary px-3 py-1.5 text-xs" disabled={loading || !picked.length} onClick={create}>
-            <Clapperboard size={13} /> {job?.state === 'error' || job?.state === 'cancelled' ? 'Try again' : 'Create video'}
+          <button className="btn btn-primary px-3 py-1.5 text-xs" disabled={loading || preparing || !picked.length} onClick={create}>
+            {preparing ? <Loader2 size={13} className="animate-spin" /> : <Clapperboard size={13} />}{' '}
+            {job?.state === 'error' || job?.state === 'cancelled' ? 'Try again' : 'Create video'}
           </button>
         )}
       </div>
+      {!!picked.length && !running && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span title={MONTAGE_QUALITIES[montage.quality].hint}>Quality</span>
+          <Select<MontageSettings['quality']>
+            label="Quality of the video"
+            value={montage.quality}
+            options={MONTAGE_QUALITY_IDS.map((id): [MontageSettings['quality'], string] => [id, MONTAGE_QUALITIES[id].label])}
+            onChange={(quality) => choose({ quality })}
+          />
+          <Select<MontageSettings['format']>
+            label="Format of the video"
+            value={montage.format}
+            options={[
+              ['16:9', 'Landscape 16:9'],
+              ['9:16', 'Vertical 9:16']
+            ]}
+            onChange={(format) => choose({ format })}
+          />
+          <Select<MontageSettings['style']>
+            label="Style of the cut"
+            value={montage.style}
+            options={[
+              ['tiktok', 'Short-video cut'],
+              ['clean', 'Clean cut']
+            ]}
+            onChange={(style) => choose({ style })}
+          />
+          <Select<MontageSettings['music']>
+            label="Music"
+            value={montage.music}
+            options={[
+              ['auto', 'Music: intro and outro only'],
+              ['off', 'No music']
+            ]}
+            onChange={(music) => choose({ music })}
+          />
+          <span className="min-w-0 truncate">{MONTAGE_QUALITIES[montage.quality].hint}</span>
+        </div>
+      )}
       {!!picked.length && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {picked.map((clip, i) => (
@@ -263,7 +329,7 @@ export function HighlightVideo({ scope, onPlay }: { scope: HighlightScope; onPla
                 {clip.tier} {clip.score}
               </b>
               <span className="text-text">{clip.label}</span>
-              <span className="text-muted tabular-nums">{clock(clip.core.out - clip.core.in)}</span>
+              <span className="text-muted tabular-nums">{clock(clip.seconds)}</span>
             </span>
           ))}
         </div>

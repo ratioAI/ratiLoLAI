@@ -8,8 +8,33 @@ import type { EncoderInfo, RecorderQuality } from './recorder'
 import { encoderArgs } from './recorder'
 
 export type Aspect = '16:9' | '9:16' | '1:1'
-export type Transition = 'cut' | 'fade' | 'glitch'
+/** flash = through white, whip = a fast blurred pan, zoom = into the next picture */
+export type Transition = 'cut' | 'fade' | 'glitch' | 'flash' | 'whip' | 'zoom'
+export const TRANSITIONS: readonly Transition[] = ['cut', 'fade', 'glitch', 'flash', 'whip', 'zoom']
 export const SPEEDS = [1, 0.5, 0.25] as const
+
+/**
+ * What a cutter does to a part besides cutting it. Everything is optional and off by default; the
+ * highlight videos (see @shared/montage) use it, and the export draws it.
+ */
+export interface PartFx {
+  /** steady zoom into the middle, 1 = none (a jump cut reads as meant when the picture changes size) */
+  zoom?: number
+  /** extra zoom on the first frame that settles in a third of a second (a punch-in) */
+  punch?: number
+  /** extra zoom that grows until the part ends (a slow push-in) */
+  push?: number
+  /** camera shake at the start, as a share of the picture's width; it settles in half a second */
+  shake?: number
+  /** a white flash on the first frames */
+  flash?: boolean
+  /** the last frame stands still for this many seconds (the sound goes silent) … */
+  freeze?: number
+  /** … in black and white */
+  freezeGray?: boolean
+  /** fades to black over the last seconds */
+  fadeOut?: number
+}
 
 /** One stretch of a clip on the timeline. */
 export interface ProjectClip {
@@ -19,6 +44,24 @@ export interface ProjectClip {
   out: number
   /** 1, 0.5 or 0.25 (slow motion) */
   speed: number
+  fx?: PartFx
+  /** loudness of the part's own sound, 0 to 1 (default 1) */
+  volume?: number
+}
+
+/** A sound effect, made by FFmpeg from sine waves and noise (no files). */
+export type SfxKind = 'whoosh' | 'boom' | 'riser' | 'fail'
+export const SFX_KINDS: readonly SfxKind[] = ['whoosh', 'boom', 'riser', 'fail']
+/** Where the moment of each effect lies inside it (seconds): a whoosh peaks, a riser ends, the others start. */
+export const SFX_LEAD: Record<SfxKind, number> = { whoosh: 0.28, boom: 0, riser: 0.85, fail: 0 }
+
+export interface SfxItem {
+  id: string
+  kind: SfxKind
+  /** its moment on the timeline, seconds */
+  at: number
+  /** 0 to 1 */
+  volume: number
 }
 
 export interface TextItem {
@@ -37,6 +80,8 @@ export interface TextItem {
   end: number | null
   /** seconds to fade in and out (0 = none) */
   fade: number
+  /** jumps in large and settles (the fade then only applies to the end) */
+  pop?: boolean
 }
 
 export interface StickerItem {
@@ -71,6 +116,13 @@ export interface ProjectMusic {
   duck: boolean
   fadeIn: number
   fadeOut: number
+  /**
+   * The music gives way to the clips' sound: whenever the game or a voice is audible the music is
+   * turned down, so it never covers what was said. (The opposite of `duck`.)
+   */
+  under?: boolean
+  /** plays only in these stretches of the timeline ([start, end] seconds), fading in and out; none = all the way */
+  windows?: [number, number][]
 }
 
 export type ExportPresetId = 'discord' | 'hq' | 'short' | 'gif' | 'webm'
@@ -81,7 +133,14 @@ export interface ExportOptions {
   targetMb: number
   gifFps: 10 | 15 | 20
   gifWidth: 480 | 640
+  /** height of a 16:9 picture (the short side of the other formats); none = the preset's own (1080) */
+  height?: ExportHeight | null
+  /** H.264 instead of the best encoder, so the file plays on every phone and in every app */
+  compat?: boolean
 }
+
+export const EXPORT_HEIGHTS = [480, 720, 1080, 1440] as const
+export type ExportHeight = (typeof EXPORT_HEIGHTS)[number]
 
 export interface EditProject {
   version: 1
@@ -99,6 +158,9 @@ export interface EditProject {
   /** how part i + 1 follows part i (one entry less than clips) */
   transitions: Transition[]
   output: ExportOptions
+  sfx?: SfxItem[]
+  /** the finished sound is brought to one loudness (clips of different games sound alike) and limited */
+  mix?: { normalize: boolean }
 }
 
 /** Discord's upload limit for everyone since August 2026 (boosted servers allow more). */
@@ -106,7 +168,9 @@ export const DISCORD_FREE_MB = 20
 export const DEFAULT_EXPORT: ExportOptions = { preset: 'discord', targetMb: DISCORD_FREE_MB, gifFps: 15, gifWidth: 480 }
 
 /** Seconds two parts overlap in a fade / a glitch. */
-export const TRANSITION_SECONDS: Record<Transition, number> = { cut: 0, fade: 0.4, glitch: 0.25 }
+export const TRANSITION_SECONDS: Record<Transition, number> = { cut: 0, fade: 0.4, glitch: 0.25, flash: 0.24, whip: 0.2, zoom: 0.28 }
+/** FFmpeg's xfade name of each transition. */
+const XFADE: Record<Exclude<Transition, 'cut'>, string> = { fade: 'fade', glitch: 'pixelize', flash: 'fadewhite', whip: 'hblur', zoom: 'zoomin' }
 
 export const BUILTIN_MUSIC = [
   { id: 'builtin:nebula-drift', name: 'Nebula Drift', file: 'music/nebula-drift.m4a', seconds: 24 },
@@ -149,19 +213,31 @@ export function normalizeProject(raw: unknown): EditProject | null {
   if (!project || typeof project !== 'object' || !Array.isArray(project.clips)) return null
   const clips = project.clips
     .filter((part) => part && Number.isFinite(part.clipId) && Number.isFinite(part.in) && Number.isFinite(part.out))
-    .map((part) => ({
-      clipId: Number(part.clipId),
-      in: Math.max(0, part.in),
-      out: Math.max(0, part.out),
-      speed: (SPEEDS as readonly number[]).includes(part.speed) ? part.speed : 1
-    }))
+    .map((part): ProjectClip => {
+      const fx = normalizeFx(part.fx)
+      const volume = Number.isFinite(part.volume) ? clamp(Number(part.volume), 0, 1) : 1
+      return {
+        clipId: Number(part.clipId),
+        in: Math.max(0, part.in),
+        out: Math.max(0, part.out),
+        speed: (SPEEDS as readonly number[]).includes(part.speed) ? part.speed : 1,
+        ...(fx ? { fx } : {}),
+        ...(volume < 1 ? { volume } : {})
+      }
+    })
     .filter((part) => part.out - part.in >= 0.05)
   if (!clips.length) return null
   const aspect: Aspect = project.crop?.aspect === '9:16' || project.crop?.aspect === '1:1' ? project.crop.aspect : '16:9'
   const transitions = Array.from({ length: clips.length - 1 }, (_, i): Transition => {
     const wanted = project.transitions?.[i]
-    return wanted === 'fade' || wanted === 'glitch' ? wanted : 'cut'
+    return wanted && TRANSITIONS.includes(wanted) ? wanted : 'cut'
   })
+  const sfx = Array.isArray(project.sfx)
+    ? project.sfx
+        .filter((item) => item && SFX_KINDS.includes(item.kind) && Number.isFinite(item.at))
+        .slice(0, 64)
+        .map((item, i) => ({ id: String(item.id ?? `sfx-${i}`), kind: item.kind, at: Math.max(0, item.at), volume: clamp(Number(item.volume) || 0, 0, 1) }))
+    : []
   const output = { ...DEFAULT_EXPORT, ...project.output }
   return {
     version: 1,
@@ -170,23 +246,61 @@ export function normalizeProject(raw: unknown): EditProject | null {
     texts: Array.isArray(project.texts) ? project.texts.filter((text) => text && typeof text.text === 'string') : [],
     stickers: Array.isArray(project.stickers) ? project.stickers.filter((sticker) => sticker && typeof sticker.src === 'string') : [],
     overlays: { stats: project.overlays?.stats ?? null },
-    music: project.music && typeof project.music.file === 'string' ? project.music : null,
+    music: project.music && typeof project.music.file === 'string' ? normalizeMusic(project.music) : null,
     transitions,
     output: {
       preset: (['discord', 'hq', 'short', 'gif', 'webm'] as const).includes(output.preset) ? output.preset : 'discord',
       targetMb: clamp(Number(output.targetMb) || DISCORD_FREE_MB, 1, 500),
       gifFps: output.gifFps === 10 || output.gifFps === 20 ? output.gifFps : 15,
-      gifWidth: output.gifWidth === 640 ? 640 : 480
-    }
+      gifWidth: output.gifWidth === 640 ? 640 : 480,
+      ...(EXPORT_HEIGHTS.includes(output.height as ExportHeight) ? { height: output.height as ExportHeight } : {}),
+      ...(output.compat ? { compat: true } : {})
+    },
+    ...(sfx.length ? { sfx } : {}),
+    ...(project.mix?.normalize ? { mix: { normalize: true } } : {})
   }
+}
+
+/** The effects of a part within their bounds; undefined when none is left. */
+function normalizeFx(raw: PartFx | undefined): PartFx | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const fx: PartFx = {}
+  const number = (value: unknown, min: number, max: number): number => (Number.isFinite(value) ? clamp(Number(value), min, max) : min)
+  if (number(raw.zoom, 1, 2) > 1) fx.zoom = number(raw.zoom, 1, 2)
+  if (number(raw.punch, 0, 0.5) > 0) fx.punch = number(raw.punch, 0, 0.5)
+  if (number(raw.push, 0, 0.5) > 0) fx.push = number(raw.push, 0, 0.5)
+  if (number(raw.shake, 0, 0.05) > 0) fx.shake = number(raw.shake, 0, 0.05)
+  if (raw.flash) fx.flash = true
+  if (number(raw.freeze, 0, 6) > 0) {
+    fx.freeze = number(raw.freeze, 0, 6)
+    if (raw.freezeGray) fx.freezeGray = true
+  }
+  if (number(raw.fadeOut, 0, 3) > 0) fx.fadeOut = number(raw.fadeOut, 0, 3)
+  return Object.keys(fx).length ? fx : undefined
+}
+
+function normalizeMusic(music: ProjectMusic): ProjectMusic {
+  const windows = Array.isArray(music.windows)
+    ? music.windows
+        .filter((window) => Array.isArray(window) && Number.isFinite(window[0]) && Number.isFinite(window[1]) && window[1] > window[0])
+        .slice(0, 8)
+        .map((window): [number, number] => [Math.max(0, window[0]), window[1]])
+    : []
+  const rest: ProjectMusic = { ...music }
+  delete rest.windows
+  delete rest.under
+  return { ...rest, ...(music.under ? { under: true } : {}), ...(windows.length ? { windows } : {}) }
 }
 
 // ---------------------------------------------------------------------------
 // Timeline
 // ---------------------------------------------------------------------------
 
-/** How long a part runs on the timeline (slow motion makes it longer). */
-export const partDuration = (part: ProjectClip): number => Math.max(0, part.out - part.in) / (part.speed || 1)
+/** How long the moving picture of a part runs on the timeline (slow motion makes it longer). */
+export const partMotion = (part: ProjectClip): number => Math.max(0, part.out - part.in) / (part.speed || 1)
+
+/** How long a part runs on the timeline: its moving picture and the freeze frame after it. */
+export const partDuration = (part: ProjectClip): number => partMotion(part) + (part.fx?.freeze ?? 0)
 
 export interface TimelinePart {
   index: number
@@ -226,7 +340,8 @@ export function partAt(project: Pick<EditProject, 'clips' | 'transitions'>, time
   if (!parts.length) return null
   const found = [...parts].reverse().find((entry) => time >= entry.start) ?? parts[0]
   const local = clamp(time - found.start, 0, found.end - found.start)
-  return { part: found, clipTime: found.part.in + local * found.part.speed }
+  // during a freeze frame the clip stands on the part's last picture
+  return { part: found, clipTime: Math.min(found.part.out, found.part.in + local * found.part.speed) }
 }
 
 /** Cuts the part under `time` in two. Returns the project unchanged when the cut would leave a sliver. */
@@ -236,7 +351,16 @@ export function splitAt(project: EditProject, time: number): EditProject {
   const { part, clipTime } = hit
   if (clipTime - part.part.in < 0.1 || part.part.out - clipTime < 0.1) return project
   const clips = [...project.clips]
-  clips.splice(part.index, 1, { ...part.part, out: clipTime }, { ...part.part, in: clipTime })
+  // what happens at the start stays with the first half, what happens at the end goes with the second
+  const fx = part.part.fx ?? {}
+  const atStart: PartFx = { zoom: fx.zoom, punch: fx.punch, shake: fx.shake, flash: fx.flash }
+  const atEnd: PartFx = { zoom: fx.zoom, push: fx.push, freeze: fx.freeze, freezeGray: fx.freezeGray, fadeOut: fx.fadeOut }
+  const withFx = (half: ProjectClip, own: PartFx): ProjectClip => {
+    const kept = Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined && value !== false)) as PartFx
+    const { fx: _fx, ...bare } = half
+    return Object.keys(kept).length ? { ...bare, fx: kept } : bare
+  }
+  clips.splice(part.index, 1, withFx({ ...part.part, out: clipTime }, atStart), withFx({ ...part.part, in: clipTime }, atEnd))
   const transitions = [...project.transitions]
   transitions.splice(part.index, 0, 'cut')
   return { ...project, clips, transitions }
@@ -402,34 +526,59 @@ export interface ExportPlan {
   videoKbps: number | null
   audioKbps: number
   aspect: Aspect
+  /** constant quality of the encoder when no bitrate is set */
+  quality: RecorderQuality
+  /** constant quality, but never more than this many kbit/s (a chosen height: a fight full of effects must not make a huge file) */
+  maxKbps?: number
 }
+
+/** Constant quality of an export by its height: a draft is small and quick, the large ones keep everything. */
+const HEIGHT_QUALITY: Record<ExportHeight, RecorderQuality> = { 480: 'compact', 720: 'high', 1080: 'original', 1440: 'original' }
+/** The most a picture of a height may take, kbit/s at 60 fps (480p at 30): about 11, 38, 75 and 120 MB per minute. */
+const HEIGHT_MAX_KBPS: Record<ExportHeight, number> = { 480: 1500, 720: 5000, 1080: 10_000, 1440: 16_000 }
 
 /**
  * Size, frame rate and bitrate of an export. The Discord preset works the bitrate out from the
- * length and drops to 720p (then 480p) when there are too few bits for 1080p.
+ * length and drops to 720p (then 480p) when there are too few bits for 1080p. `height` makes the
+ * other presets smaller or larger than 1080p (480p runs at 30 fps: a draft to look at the cut) and
+ * is an upper bound for Discord.
  */
 export function planExport(project: EditProject, options: ExportOptions = project.output): ExportPlan {
   const duration = projectDuration(project)
   const aspect: Aspect = options.preset === 'short' ? '9:16' : project.crop.aspect
+  const height = options.height ?? null
   if (options.preset === 'gif') {
     const size = frameSize(aspect, aspect === '16:9' ? (options.gifWidth * 9) / 16 : options.gifWidth)
-    return { preset: 'gif', ...size, fps: options.gifFps, container: 'gif', videoKbps: null, audioKbps: 0, aspect }
+    return { preset: 'gif', ...size, fps: options.gifFps, container: 'gif', videoKbps: null, audioKbps: 0, aspect, quality: 'original' }
   }
   if (options.preset === 'discord') {
     const audioKbps = 128
     // short clips do not need the whole allowance: more than this is wasted on 1080p60
     const videoKbps = Math.min(MAX_SIZED_KBPS, bitrateForSize(duration, options.targetMb, audioKbps))
-    const base = videoKbps >= 4500 ? 1080 : videoKbps >= 1800 ? 720 : 480
-    return { preset: 'discord', ...frameSize(aspect, base), fps: videoKbps >= 1800 ? 60 : 30, container: 'mp4', videoKbps, audioKbps, aspect }
+    const fits = videoKbps >= 4500 ? 1080 : videoKbps >= 1800 ? 720 : 480
+    const base = height ? Math.min(fits, height) : fits
+    return {
+      preset: 'discord',
+      ...frameSize(aspect, base),
+      fps: videoKbps >= 1800 && (!height || height > 480) ? 60 : 30,
+      container: 'mp4',
+      videoKbps,
+      audioKbps,
+      aspect,
+      quality: 'original'
+    }
   }
+  const base = height ?? 1080
   return {
     preset: options.preset,
-    ...frameSize(aspect, 1080),
-    fps: 60,
+    ...frameSize(aspect, base),
+    fps: base <= 480 ? 30 : 60,
     container: options.preset === 'webm' ? 'webm' : 'mp4',
     videoKbps: null,
-    audioKbps: 192,
-    aspect
+    audioKbps: base <= 480 ? 128 : 192,
+    aspect,
+    quality: HEIGHT_QUALITY[base],
+    ...(height ? { maxKbps: HEIGHT_MAX_KBPS[height] } : {})
   }
 }
 
@@ -462,9 +611,85 @@ export const filterPath = (path: string): string => `'${path.replace(/\\/g, '/')
 const atempo = (speed: number): string => (speed === 0.25 ? 'atempo=0.5,atempo=0.5' : speed === 0.5 ? 'atempo=0.5' : `atempo=${n(speed)}`)
 
 /**
- * The filter graph of a project: every part trimmed, slowed, cropped and scaled, the parts joined
- * (concat for cuts, xfade for fades and glitches), texts drawn, stickers and the stats overlay laid
- * on top, the music mixed in. Returns the graph, the inputs it reads and the labels of its outputs.
+ * Parts that follow each other inside one clip (a jump cut, a stretch in slow motion) are read
+ * from one input and split in the graph: a montage of ten clips opens ten files, not forty.
+ */
+export interface InputRun {
+  clipId: number
+  in: number
+  out: number
+  /** indices of the parts it feeds, in order */
+  parts: number[]
+}
+
+export function inputRuns(clips: readonly ProjectClip[]): InputRun[] {
+  const runs: InputRun[] = []
+  clips.forEach((part, index) => {
+    const last = runs[runs.length - 1]
+    if (last && last.clipId === part.clipId && part.in >= last.out - 0.001) {
+      last.out = part.out
+      last.parts.push(index)
+    } else runs.push({ clipId: part.clipId, in: part.in, out: part.out, parts: [index] })
+  })
+  return runs
+}
+
+/** The zoom of a part as a zoompan filter: steady zoom, punch-in, push-in and shake around the middle. */
+function zoomFilter(part: ProjectClip, plan: ExportPlan): string | null {
+  const fx = part.fx
+  if (!fx || !((fx.zoom ?? 1) > 1 || fx.punch || fx.push || fx.shake)) return null
+  const seconds = `on/${plan.fps}`
+  const frames = Math.max(1, Math.round(partMotion(part) * plan.fps))
+  // a shake needs a little room around the picture to move in
+  const steady = Math.max((fx.zoom ?? 1) - 1, fx.shake ? fx.shake * 2.5 : 0)
+  const zoom = `1+${n(steady)}` + (fx.punch ? `+${n(fx.punch)}*exp(-${seconds}*9)` : '') + (fx.push ? `+${n(fx.push)}*on/${frames}` : '')
+  const x = '(iw-iw/zoom)/2' + (fx.shake ? `+iw*${n(fx.shake)}*exp(-${seconds}*6)*sin(${seconds}*71)` : '')
+  const y = '(ih-ih/zoom)/2' + (fx.shake ? `+ih*${n(fx.shake)}*exp(-${seconds}*6)*sin(${seconds}*53+1)` : '')
+  return `zoompan=z='${zoom}':x='${x}':y='${y}':d=1:s=${plan.width}x${plan.height}:fps=${plan.fps}`
+}
+
+/** One falling note of the "fail" effect: from `from` to `to` Hz, starting at `start` and `length` seconds long. */
+function fallingNote(start: number, length: number, from: number, to: number): string {
+  const local = `(t-${n(start)})`
+  // phase of a tone whose pitch falls evenly
+  const phase = `2*PI*(${n(from)}*${local}+${n((to - from) / (2 * length))}*${local}*${local})`
+  const envelope = `between(t,${n(start)},${n(start + length)})*min(1,${local}*40)*min(1,(${n(start + length)}-t)*9)`
+  return `${envelope}*(sin(${phase})+0.5*sin(2*${phase})+0.3*sin(3*${phase}))`
+}
+
+/** The source of a sound effect: a few filters that make it out of nothing (mono, 48 kHz). */
+export function sfxSource(kind: SfxKind): string {
+  switch (kind) {
+    case 'whoosh':
+      // pink noise that swells and goes: air moving past
+      return 'anoisesrc=r=48000:c=pink:a=0.9:d=0.5:seed=11,highpass=f=700,lowpass=f=7000,afade=t=in:st=0:d=0.28:curve=cub,afade=t=out:st=0.28:d=0.22'
+    case 'boom':
+      // a sine that drops from 112 to 42 Hz and rings out: the hit under a punch-in
+      return "aevalsrc=exprs='sin(2*PI*(42*t+3.9*(1-exp(-18*t))))*exp(-4*t)':s=48000:d=1.1,afade=t=out:st=0.9:d=0.2"
+    case 'riser':
+      // hiss that grows and stops dead: the breath before the slow motion
+      return 'anoisesrc=r=48000:c=white:a=0.6:d=0.9:seed=5,highpass=f=1800,afade=t=in:st=0:d=0.85:curve=cub,afade=t=out:st=0.85:d=0.05'
+    case 'fail':
+      // two notes falling, the second longer and lower: "womp womp"
+      return `aevalsrc=exprs='0.5*(${fallingNote(0, 0.34, 196, 180)}+${fallingNote(0.42, 0.7, 165, 120)})':s=48000:d=1.2,lowpass=f=1500`
+  }
+}
+
+/** Loudness of the music over time when it only plays in some stretches: up inside a window, faded at its edges. */
+function windowsVolume(windows: readonly [number, number][], level: number): string {
+  const gates = windows.map(([start, end]) => {
+    const fade = Math.min(0.6, (end - start) / 2)
+    return `clip(min((t-${n(start)})/${n(fade)},(${n(end)}-t)/${n(fade)}),0,1)`
+  })
+  const any = gates.reduce((all, gate) => `max(${all},${gate})`)
+  return `volume='${n(level)}*${any}':eval=frame`
+}
+
+/**
+ * The filter graph of a project: every part trimmed, slowed, cropped and scaled (zoomed, frozen,
+ * flashed where it says so), the parts joined (concat for cuts, xfade for the transitions), texts
+ * drawn, stickers and the stats overlay laid on top, music and sound effects mixed in. Returns the
+ * graph, the inputs it reads and the labels of its outputs.
  */
 export function buildFilterGraph(
   project: EditProject,
@@ -479,19 +704,51 @@ export function buildFilterGraph(
   const ratio = n(ASPECT_RATIO[crop.aspect])
   const wantAudio = plan.container !== 'gif'
 
-  // --- every part: its own input, cut by seeking, then trimmed exactly ---
+  // --- the inputs: one per run of parts, cut by seeking ---
+  const runs = inputRuns(project.clips)
+  runs.forEach((run, input) => {
+    inputs.push(['-ss', n(run.in), '-t', n(run.out - run.in + 0.5), '-i', files.clips[run.clipId]])
+    if (run.parts.length === 1) return
+    graph.push(`[${input}:v]split=${run.parts.length}${run.parts.map((index) => `[sv${index}]`).join('')}`)
+    if (wantAudio && files.withAudio.includes(run.clipId))
+      graph.push(`[${input}:a]asplit=${run.parts.length}${run.parts.map((index) => `[sa${index}]`).join('')}`)
+  })
+
+  // --- every part: trimmed exactly, then made into a picture of the output's size ---
   parts.forEach(({ part }, i) => {
+    const input = runs.findIndex((run) => run.parts.includes(i))
+    const run = runs[input]
+    const single = run.parts.length === 1
     const length = part.out - part.in
-    inputs.push(['-ss', n(part.in), '-t', n(length + 0.5), '-i', files.clips[part.clipId]])
+    const motion = partMotion(part)
+    const total = partDuration(part)
+    const fx = part.fx ?? {}
+    const fadeOut = fx.fadeOut ? Math.min(fx.fadeOut, total / 2) : 0
+    const after =
+      (fx.freeze ? `tpad=stop_mode=clone:stop_duration=${n(fx.freeze)},` : '') +
+      (fx.freeze && fx.freezeGray ? `hue=s=0:enable='gte(t,${n(motion)})',` : '') +
+      (fx.flash ? 'fade=t=in:st=0:d=0.2:color=white,' : '') +
+      (fadeOut ? `fade=t=out:st=${n(total - fadeOut)}:d=${n(fadeOut)},` : '')
     graph.push(
-      `[${i}:v]trim=duration=${n(length)},setpts=(PTS-STARTPTS)/${n(part.speed)},fps=${plan.fps},` +
+      (single ? `[${input}:v]trim=duration=${n(length)}` : `[sv${i}]trim=start=${n(part.in - run.in)}:end=${n(part.out - run.in)}`) +
+        `,setpts=(PTS-STARTPTS)/${n(part.speed)},fps=${plan.fps},` +
         `crop=w='min(iw,ih*${ratio})':h='min(ih,iw/${ratio})':x='(iw-ow)*${n(crop.x)}':y='(ih-oh)*${n(crop.y)}',` +
-        `scale=${plan.width}:${plan.height}:flags=bicubic,setsar=1,format=yuv420p,settb=AVTB[v${i}]`
+        `${zoomFilter(part, plan) ?? `scale=${plan.width}:${plan.height}:flags=bicubic`},setsar=1,${after}format=yuv420p,settb=AVTB[v${i}]`
     )
     if (!wantAudio) return
-    if (files.withAudio.includes(part.clipId))
-      graph.push(`[${i}:a]atrim=duration=${n(length)},asetpts=PTS-STARTPTS,${atempo(part.speed)},aresample=48000,aformat=channel_layouts=stereo[a${i}]`)
-    else graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${n(length / part.speed)}[a${i}]`)
+    if (!files.withAudio.includes(part.clipId)) {
+      graph.push(`anullsrc=r=48000:cl=stereo,atrim=duration=${n(total)}[a${i}]`)
+      return
+    }
+    const volume = part.volume ?? 1
+    graph.push(
+      (single ? `[${input}:a]atrim=duration=${n(length)}` : `[sa${i}]atrim=start=${n(part.in - run.in)}:end=${n(part.out - run.in)}`) +
+        `,asetpts=PTS-STARTPTS,${atempo(part.speed)},aresample=48000,aformat=channel_layouts=stereo` +
+        (volume < 1 ? `,volume=${n(volume)}` : '') +
+        (fx.freeze ? `,apad=pad_dur=${n(fx.freeze)}` : '') +
+        (fadeOut ? `,afade=t=out:st=${n(total - fadeOut)}:d=${n(fadeOut)}` : '') +
+        `[a${i}]`
+    )
   })
 
   // --- join the parts ---
@@ -504,7 +761,7 @@ export function buildFilterGraph(
       if (audio) graph.push(`[${audio}][a${i}]concat=n=2:v=0:a=1[aj${i}]`)
     } else {
       // xfade starts `overlap` before the end of what was joined so far
-      graph.push(`[${video}][v${i}]xfade=transition=${transition === 'fade' ? 'fade' : 'pixelize'}:duration=${n(overlap)}:offset=${n(start)}[vj${i}]`)
+      graph.push(`[${video}][v${i}]xfade=transition=${XFADE[transition]}:duration=${n(overlap)}:offset=${n(start)}[vj${i}]`)
       if (audio) graph.push(`[${audio}][a${i}]acrossfade=d=${n(overlap)}:c1=tri:c2=tri[aj${i}]`)
     }
     video = `vj${i}`
@@ -520,18 +777,27 @@ export function buildFilterGraph(
     const start = Math.max(0, item.start)
     const end = Math.min(duration, item.end ?? duration)
     const fade = Math.min(Math.max(0, item.fade), (end - start) / 2)
-    const alpha = fade > 0 ? `:alpha='max(0,min(1,min((t-${n(start)})/${n(fade)},(${n(end)}-t)/${n(fade)})))'` : ''
+    // a pop is there at once (large, then settling) and only fades out
+    const alpha =
+      fade > 0
+        ? item.pop
+          ? `:alpha='max(0,min(1,(${n(end)}-t)/${n(fade)}))'`
+          : `:alpha='max(0,min(1,min((t-${n(start)})/${n(fade)},(${n(end)}-t)/${n(fade)})))'`
+        : ''
+    const size = item.pop ? `'${layout.fontSize}*(1+0.55*exp(-13*max(t-${n(start)},0)))'` : String(layout.fontSize)
+    // a text that changes size stays centred on the middle of its block
+    const y = item.pop ? `${Math.round(layout.top + (layout.lines.length * layout.lineHeight) / 2)}-text_h/2` : String(layout.top)
     graph.push(
-      `[${video}]drawtext=fontfile=${filterPath(files.font)}:textfile=${filterPath(file)}:fontsize=${layout.fontSize}:` +
+      `[${video}]drawtext=fontfile=${filterPath(files.font)}:textfile=${filterPath(file)}:fontsize=${size}:` +
         `fontcolor=${item.kind === 'box' ? item.color.replace('#', '0x') : 'white'}:borderw=${layout.outline}:bordercolor=black:` +
-        `line_spacing=${layout.lineHeight - layout.fontSize}:text_align=C:x=${Math.round(layout.centerX)}-text_w/2:y=${layout.top}:` +
+        `line_spacing=${layout.lineHeight - layout.fontSize}:text_align=C:x=${Math.round(layout.centerX)}-text_w/2:y=${y}:` +
         `enable='between(t,${n(start)},${n(end)})'${alpha}[vt${i}]`
     )
     video = `vt${i}`
   })
 
   // --- stickers and the stats overlay: pictures on top ---
-  let next = parts.length
+  let next = inputs.length
   const overlay = (id: string, x: string, y: string, scale: string | null, start: number, end: number): void => {
     const file = files.images[id]
     if (!file) return
@@ -555,27 +821,58 @@ export function buildFilterGraph(
   }
   // the stats overlay is drawn by the window at output size, so it only has to be laid on top
   if (project.overlays.stats) overlay('stats', '0', '0', null, 0, duration)
+  // drawtext and overlay make FFmpeg choose 4:4:4 for the whole video, which phones and Discord do not play
+  if (plan.container !== 'gif') {
+    graph.push(`[${video}]format=yuv420p[vout]`)
+    video = 'vout'
+  }
 
-  // --- music ---
+  // --- music and sound effects ---
+  const mix: string[] = audio ? [audio] : []
   if (audio && project.music && files.music) {
     const music = project.music
     const index = next++
     inputs.push(['-stream_loop', '-1', '-ss', n(Math.max(0, music.offset)), '-i', files.music])
     const fadeOut = Math.min(Math.max(0, music.fadeOut), duration / 2)
     const fadeIn = Math.min(Math.max(0, music.fadeIn), duration / 2)
+    const level = clamp(music.volume, 0, 1)
     graph.push(
-      `[${index}:a]atrim=duration=${n(duration)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=${n(clamp(music.volume, 0, 1))}` +
+      `[${index}:a]atrim=duration=${n(duration)},asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,` +
+        (music.windows?.length ? windowsVolume(music.windows, level) : `volume=${n(level)}`) +
         (fadeIn > 0 ? `,afade=t=in:st=0:d=${n(fadeIn)}` : '') +
         (fadeOut > 0 ? `,afade=t=out:st=${n(duration - fadeOut)}:d=${n(fadeOut)}` : '') +
         '[mus]'
     )
-    if (music.duck) {
+    if (music.under) {
+      // the clips' sound is the side chain: while the game or a voice is audible, the music is turned down
+      graph.push(`[${audio}]asplit=2[game][gamekey]`)
+      graph.push('[mus][gamekey]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=450[musmix]')
+      mix.splice(0, 1, 'game', 'musmix')
+    } else if (music.duck) {
       // the music is the side chain: while it plays, the game's sound is turned down
       graph.push('[mus]asplit=2[musmix][muskey]')
       graph.push(`[${audio}][muskey]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=350[game]`)
-      graph.push('[game][musmix]amix=inputs=2:duration=first:normalize=0[amix]')
-    } else graph.push(`[${audio}][mus]amix=inputs=2:duration=first:normalize=0[amix]`)
+      mix.splice(0, 1, 'game', 'musmix')
+    } else mix.push('mus')
+  }
+  if (audio)
+    (project.sfx ?? []).forEach((item, i) => {
+      const at = item.at - SFX_LEAD[item.kind]
+      if (!(item.volume > 0) || at >= duration) return
+      graph.push(
+        `${sfxSource(item.kind)},aformat=sample_rates=48000:channel_layouts=stereo,volume=${n(clamp(item.volume, 0, 1))},` +
+          `adelay=${Math.max(0, Math.round(at * 1000))}:all=1[sfx${i}]`
+      )
+      mix.push(`sfx${i}`)
+    })
+  if (audio && mix.length > 1) {
+    graph.push(`${mix.map((label) => `[${label}]`).join('')}amix=inputs=${mix.length}:duration=first:normalize=0[amix]`)
     audio = 'amix'
+  }
+  if (audio && project.mix?.normalize) {
+    // one loudness for the whole video, and nothing above full scale after the mix
+    graph.push(`[${audio}]loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.94:level=0[amaster]`)
+    audio = 'amaster'
   }
   return { inputs, graph, video, audio, duration }
 }
@@ -607,8 +904,9 @@ export function ffmpegExportArgs(project: EditProject, plan: ExportPlan, files: 
     // no AV1 hardware encoder: VP9 on the CPU (exports never run during a game)
     args.push('-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-row-mt', '1', '-cpu-used', '4', '-g', String(plan.fps * 2))
   } else if (encoder) {
-    const quality: RecorderQuality = 'original'
-    args.push('-c:v', encoder.id, ...(plan.videoKbps !== null ? bitrateArgs(encoder, plan.videoKbps, plan.fps) : encoderArgs(encoder, quality, plan.fps * 2)))
+    args.push('-c:v', encoder.id, ...(plan.videoKbps !== null ? bitrateArgs(encoder, plan.videoKbps, plan.fps) : encoderArgs(encoder, plan.quality, plan.fps * 2)))
+    // AMD's constant quality mode has no ceiling of its own; the others take one
+    if (plan.videoKbps === null && plan.maxKbps && encoder.vendor !== 'amf') args.push('-maxrate', `${plan.maxKbps}k`, '-bufsize', `${plan.maxKbps * 2}k`)
   } else throw new Error('No hardware encoder for the export.')
   if (audio) args.push('-c:a', plan.container === 'webm' ? 'libopus' : 'aac', '-b:a', `${plan.audioKbps}k`, '-ac', '2')
   if (plan.container === 'mp4') args.push('-movflags', '+faststart')

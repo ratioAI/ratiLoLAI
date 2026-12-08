@@ -25,12 +25,13 @@ import type { LiveEvent } from '@shared/liveEvents'
 import {
   buildItemSet,
   buildRunePagePayload,
-  ITEM_SET_UID_PREFIX,
+  isOurItemSet,
   orderSpells,
   parseChampSelect,
   regionToPlatform,
   isOurRunePage,
-  type RawSession
+  type RawSession,
+  type StoredItemSet
 } from './champSelect'
 import { DEFAULT_LEAGUE_PATHS, findCredentials } from './credentials'
 import { parseClientGameSettings, readGameCfg, type GameWindowSettings } from './gameSettings'
@@ -745,14 +746,25 @@ export class LcuManager {
   private async importItems(client: LcuClient, build: ChampionBuild, data: StaticData): Promise<string> {
     const summoner = await client.get<{ summonerId: number }>('/lol-summoner/v1/current-summoner')
     const path = `/lol-item-sets/v1/item-sets/${summoner.summonerId}/sets`
-    const current = await client.get<{ accountId: number; itemSets: { uid: string }[]; timestamp: number }>(path)
+    const current = await client.get<{ accountId: number; itemSets: StoredItemSet[] | null; timestamp: number }>(path)
     const itemSet = buildItemSet(build, data)
-    // replace our previous set for this champion instead of adding another one
-    const itemSets = current.itemSets.filter(
-      (existing) => existing.uid !== itemSet.uid && !(existing.uid ?? '').startsWith(`${ITEM_SET_UID_PREFIX}${build.championId}`)
-    )
+    // every set we made for this champion goes (other modes and roles too), then the new one is added
+    const existing = current.itemSets ?? []
+    const itemSets = existing.filter((set) => set.uid !== itemSet.uid && !isOurItemSet(set, build.championId))
+    const removed = existing.length - itemSets.length
     itemSets.unshift(itemSet)
     await client.request('PUT', path, { ...current, itemSets, timestamp: Date.now() })
+    const items = itemSet.blocks.reduce((total, block) => total + block.items.length, 0)
+    this.deps.log?.(
+      `item set: ${itemSet.title} – ${itemSet.blocks.length} blocks, ${items} items${removed ? `, replaced ${removed} older set${removed === 1 ? '' : 's'}` : ''}`
+    )
+    // the client keeps the sets on its own; if ours piled up again, the log says how they were stored
+    const stored = await client.get<{ itemSets: StoredItemSet[] | null }>(path).catch(() => null)
+    const ours = (stored?.itemSets ?? []).filter((set) => isOurItemSet(set, build.championId))
+    if (stored && ours.length !== 1)
+      this.deps.log?.(
+        `item set: the client holds ${ours.length} sets for this champion afterwards (uids ${ours.map((set) => set.uid).join(', ') || '–'})`
+      )
     return itemSet.title
   }
 }
