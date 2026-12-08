@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Tier } from '@shared/types'
-import { ChevronDown, ExternalLink, Sparkles, TriangleAlert } from 'lucide-react'
+import { ChevronDown, ExternalLink, Info, TriangleAlert } from 'lucide-react'
 import type { AugmentRarity, ComboType, MayhemAugment, MayhemData } from '@shared/types'
 import { augmentTiersForChampion, COMBO_TYPE_LABELS, combosForChampion, inMainPool } from '@shared/mayhem'
 import { AugmentFrame } from './AugmentFrame'
@@ -94,7 +94,7 @@ export function Attribution({ data }: { data: MayhemData }) {
   return (
     <button
       onClick={() => api.openExternal(data.attribution.url)}
-      className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-accent"
+      className="inline-flex items-center gap-1 text-xs text-muted hover:text-accent"
     >
       {data.attribution.text}
       {data.patch && ` · Patch ${data.patch}`} <ExternalLink size={11} />
@@ -181,7 +181,7 @@ export function MayhemChampionPanel({ championId, compact = false }: { championI
 
       {!tips.length && !builds.length && (
         <p className="flex items-center gap-2 text-sm text-muted">
-          <Sparkles size={15} /> No curated combos for this champion yet – tiers below use pick rate and champion fit.
+          <Info size={15} /> No curated combos for this champion yet – tiers below use pick rate and champion fit.
         </p>
       )}
 

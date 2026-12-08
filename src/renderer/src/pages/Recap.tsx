@@ -27,8 +27,8 @@ import { EmptyState, LoadFailed, PageHeader, PageLoading, errorText } from '@/co
 import { RecapIntro } from '@/components/RecapIntro'
 import { filmAllowed } from '@/lib/film'
 
-const GOOD = '#f2c14e'
-const BAD = '#ff7a62'
+const GOOD = '#e3c27a'
+const BAD = '#e08473'
 const CALM = '#8fb6ff'
 
 const STYLE: Record<RecapKind, { icon: ReactNode; colour: string }> = {
@@ -56,7 +56,7 @@ function MomentCard({ moment, champName }: { moment: RecapMoment; champName: (id
   const { icon, colour } = STYLE[moment.kind]
   const body = (
     <>
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold tracking-wider uppercase" style={{ color: colour }}>
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold" style={{ color: colour }}>
         {icon} {recapTitle(moment.kind)}
       </h2>
       <div className="flex items-center gap-3">

@@ -1,13 +1,21 @@
 import { StrictMode, Suspense, lazy, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
-import '@fontsource/inter/800.css'
-import '@fontsource/syne/700.css'
-import '@fontsource/syne/800.css'
+// only the latin subsets: tiny subset files would be inlined as data: URLs, which the CSP blocks
+import '@fontsource/ibm-plex-sans/latin-400.css'
+import '@fontsource/ibm-plex-sans/latin-ext-400.css'
+import '@fontsource/ibm-plex-sans/latin-500.css'
+import '@fontsource/ibm-plex-sans/latin-ext-500.css'
+import '@fontsource/ibm-plex-sans/latin-600.css'
+import '@fontsource/ibm-plex-sans/latin-ext-600.css'
+import '@fontsource/ibm-plex-sans/latin-700.css'
+import '@fontsource/ibm-plex-sans/latin-ext-700.css'
+import '@fontsource/chakra-petch/latin-500.css'
+import '@fontsource/chakra-petch/latin-ext-500.css'
+import '@fontsource/chakra-petch/latin-600.css'
+import '@fontsource/chakra-petch/latin-ext-600.css'
+import '@fontsource/chakra-petch/latin-700.css'
+import '@fontsource/chakra-petch/latin-ext-700.css'
 import './styles.css'
 import { AppProvider, useApp } from './lib/store'
 import { Layout, Spinner } from './components/Layout'
@@ -53,7 +61,7 @@ const ClipEditor = lazy(pages.ClipEditor)
 // The admin tool only exists in `npm run dev`; builds leave the page out completely.
 const Admin = import.meta.env.DEV ? lazy(() => import('./pages/Admin').then((mod) => ({ default: mod.Admin }))) : null
 import { Overlay } from './pages/Overlay'
-import { TripBackground } from './components/TripBackground'
+import { SpaceBackground } from './components/SpaceBackground'
 import { CosmosBackground, cosmicSeed } from './components/CosmosBackground'
 import { JourneyCanvas } from './components/JourneyCanvas'
 import { prewarmFlightShaders } from './components/flightGl'
@@ -249,7 +257,7 @@ function JourneyOverlay({ journey, onArrive, onClose }: { journey: Journey; onAr
         className="journey-preparing pointer-events-none absolute inset-0 flex items-end justify-center pb-[6%] transition-opacity duration-500"
         style={{ opacity: ready ? 0 : 1 }}
       >
-        <span className="text-[11px] font-semibold tracking-[0.35em] text-white/60 uppercase">Preparing the jump · click to skip</span>
+        <span className="text-xs font-semibold tracking-[0.35em] text-white/60">Preparing the jump · click to skip</span>
       </div>
       {/* where we're going, on the lower letterbox bar once the target is in sight */}
       <div
@@ -257,15 +265,15 @@ function JourneyOverlay({ journey, onArrive, onClose }: { journey: Journey; onAr
         className="journey-caption pointer-events-none absolute inset-x-0 bottom-[2.5%] text-center"
         style={{ opacity: 0 }}
       >
-        <div className="text-[11px] font-semibold tracking-[0.35em] text-white/55 uppercase">Destination</div>
-        <div className="font-display text-3xl font-extrabold tracking-tight text-white/90">{destination.name}</div>
+        <div className="text-xs font-semibold tracking-[0.35em] text-white/55">Destination</div>
+        <div className="font-display text-3xl font-bold tracking-tight text-white/90">{destination.name}</div>
         <div className="text-xs tracking-widest text-white/45">
           {destination.designation} · {galaxyKind(destination)}
         </div>
       </div>
       <div
         ref={hintRef}
-        className="pointer-events-none absolute right-6 bottom-[2.5%] text-[10px] font-semibold tracking-[0.3em] text-white uppercase"
+        className="pointer-events-none absolute right-6 bottom-[2.5%] text-[10px] font-semibold tracking-[0.3em] text-white"
         style={{ opacity: 0 }}
       >
         Click to skip
@@ -368,7 +376,7 @@ function Shell() {
       {location.pathname.startsWith('/games') ? (
         <CosmosBackground seed={seed} mode={background} inGame={!!live?.active} />
       ) : (
-        <TripBackground mode={settings?.ui.background ?? 'animated'} inGame={!!live?.active} />
+        <SpaceBackground seed={seed} mode={background} inGame={!!live?.active} />
       )}
       <MainShell />
       {journey && showFlight && (
@@ -386,10 +394,14 @@ function MainShell() {
     return (
       <div className="drag flex h-full flex-col items-center justify-center gap-4 text-sm text-muted">
         {dataError ? (
-          <>
-            <b className="text-loss">Could not load game data</b>
-            <span>{dataError}</span>
-          </>
+          <div className="no-drag flex max-w-md flex-col items-center gap-3 text-center">
+            <b className="text-base text-text">Riot's game data could not be loaded</b>
+            <span>ratioAI needs the champion, item and rune lists from Data Dragon. Check your internet connection, then try again.</span>
+            <button className="btn btn-primary" onClick={() => window.location.reload()}>
+              Try again
+            </button>
+            <span className="text-xs text-muted/70">Details: {dataError}</span>
+          </div>
         ) : (
           <>
             <Spinner />

@@ -8,8 +8,8 @@ export function NoDataHint() {
   return (
     <EmptyState icon={<Database size={34} />} title="No statistics for this patch yet">
       <p>
-        ratioAI computes tier lists and builds from real high-elo matches that the built-in crawler collects through the official Riot API.
-        No key? Import a stats file a friend exported – on the Data page.
+        ratioAI computes tier lists and builds from high-elo matches that the built-in crawler collects through the official Riot API. No
+        key? Import a stats file a friend exported – on the Data page.
       </p>
       <div className="mt-5 flex justify-center gap-2">
         {!settings?.hasApiKey && (

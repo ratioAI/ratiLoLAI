@@ -3,6 +3,7 @@ import type { StatRole, Tier } from '@shared/types'
 import { useGameData } from '@/lib/store'
 import { img } from '@/lib/img'
 import { TIER_COLORS } from '@/lib/format'
+import { GLOSSARY } from './Help'
 
 // CSS-only hover tooltip; renders the children unchanged when there's no content
 function Tooltip({ content, children }: { content?: ReactNode; children: ReactNode }) {
@@ -153,8 +154,9 @@ export function TierBadge({ tier, size = 'md' }: { tier: Tier | null; size?: 'sm
   const sizeClass = size === 'lg' ? 'h-11 min-w-11 text-lg' : size === 'sm' ? 'h-6 min-w-7 text-xs' : 'h-8 min-w-9 text-sm'
   return (
     <span
-      className={`${sizeClass} inline-flex items-center justify-center rounded-lg px-1.5 font-extrabold`}
+      className={`${sizeClass} inline-flex items-center justify-center rounded-lg px-1.5 font-bold`}
       style={{ color: TIER_COLORS[tier], background: `color-mix(in srgb, ${TIER_COLORS[tier]} 14%, transparent)` }}
+      title={`Tier ${tier}. ${GLOSSARY.tier}`}
     >
       {tier}
     </span>

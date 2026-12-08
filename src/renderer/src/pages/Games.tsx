@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { CalendarDays, Crown, History, Info, Loader2, Orbit, Send, Skull, Sparkles, Trophy, X } from 'lucide-react'
+import { BadgeCheck, CalendarDays, Crown, History, Info, Loader2, Orbit, Send, Skull, Trophy, X } from 'lucide-react'
 import type { AchievementState, GameListEntry } from '@shared/types'
 import { explainImpact, teamBlame, type GameSummary, type SummaryPlayer } from '@shared/summary'
 import { makeTierLookup, summaryAugmentTiers, type TierLookup } from '@shared/mayhem'
@@ -79,8 +79,8 @@ export function Games() {
       <PageHeader title="Games">
         {!!list?.length && (
           <span className="mr-1 text-sm text-muted tabular-nums">
-            {list.length} games · <span className="text-[#5fb4ff]">{wins}W</span>{' '}
-            <span className="text-[#ff7a62]">{list.length - wins}L</span>
+            {list.length} games · <span className="text-[#7fb0de]">{wins}W</span>{' '}
+            <span className="text-[#e08473]">{list.length - wins}L</span>
           </span>
         )}
         <div className="flex rounded-xl border border-line bg-bg-2 p-1">
@@ -103,7 +103,7 @@ export function Games() {
           </button>
         )}
         <Link to="/games/achievements" className="btn btn-ghost">
-          <Sparkles size={15} /> Achievements
+          <Trophy size={15} /> Achievements
         </Link>
         <Link to="/games/leaderboard" className="btn btn-ghost">
           <Trophy size={15} /> Leaderboard
@@ -145,11 +145,10 @@ export function Games() {
             <Link
               key={game.gameId}
               to={`/games/${game.gameId}`}
-              className="panel flex items-center gap-4 p-3 hover:brightness-125"
-              style={{ borderLeft: `3px solid ${game.win ? '#2f95dc' : '#e2553f'}` }}
+              className="panel flex items-center gap-4 p-3 hover:bg-panel-2"
             >
               <ChampIcon id={game.championId} size={40} tooltip={false} />
-              <span className={`w-24 font-display font-extrabold ${game.win ? 'text-[#5fb4ff]' : 'text-[#ff7a62]'}`}>
+              <span className={`w-24 font-display font-bold ${game.win ? 'text-[#7fb0de]' : 'text-[#e08473]'}`}>
                 {game.win ? 'Victory' : 'Defeat'}
               </span>
               <span className="w-28 text-sm text-muted">{MODE[game.mode] ?? game.mode}</span>
@@ -211,7 +210,7 @@ function PlayerRow({
       </span>
       <span className="flex w-28 items-center gap-1.5" title="Damage to champions">
         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-          <span className="bar-grow block h-full rounded-full bg-[#b58bff]" style={{ width: `${(p.damage / maxDamage) * 100}%` }} />
+          <span className="bar-grow block h-full rounded-full bg-accent" style={{ width: `${(p.damage / maxDamage) * 100}%` }} />
         </span>
         <span className="w-10 text-right text-xs tabular-nums text-muted">{(p.damage / 1000).toFixed(1)}k</span>
       </span>
@@ -254,8 +253,8 @@ function ApprovedBadge() {
       style={{ animationDelay: '700ms' }}
       title="Took only S-tier augments for this champion – as if they used ratioAI"
     >
-      <span className="ratio-approved flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold tracking-wide whitespace-nowrap uppercase">
-        <Sparkles size={11} /> ratioAI approved
+      <span className="ratio-approved flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap">
+        <BadgeCheck size={11} /> ratioAI approved
       </span>
     </span>
   )
@@ -284,7 +283,7 @@ function verdictText(factors: ReturnType<typeof explainImpact>, mvp: boolean): s
 function VerdictCard({ kind, p, s }: { kind: 'mvp' | 'blame'; p: SummaryPlayer; s: GameSummary }) {
   const mvp = kind === 'mvp'
   const factors = explainImpact(s.players, p.puuid)
-  const accent = mvp ? '#f2c14e' : '#ff7a62'
+  const accent = mvp ? '#e3c27a' : '#e08473'
   const nameClass = p.me ? 'text-gold' : p.premade ? 'text-[#7cc4ff]' : 'text-text'
   return (
     <div
@@ -292,21 +291,21 @@ function VerdictCard({ kind, p, s }: { kind: 'mvp' | 'blame'; p: SummaryPlayer; 
       className="tinted group relative flex-1 cursor-help rounded-2xl p-3 outline-none"
       style={{ '--tint': accent } as CSSProperties}
     >
-      <div className="mb-1 flex items-center gap-2 text-[11px] font-bold tracking-wider uppercase" style={{ color: accent }}>
+      <div className="mb-1 flex items-center gap-2 text-xs font-bold" style={{ color: accent }}>
         {mvp ? <Crown size={13} /> : <Skull size={13} />} {mvp ? 'MVP' : s.win ? 'Biggest troll' : 'Most to blame'}
         <Info size={12} className="ml-auto opacity-60" />
       </div>
       <div className="flex items-center gap-3">
         <ChampIcon id={p.championId} size={36} tooltip={false} />
         <div className="min-w-0">
-          <div className={`truncate font-display text-base font-extrabold ${nameClass}`}>{p.riotId.split('#')[0]}</div>
+          <div className={`truncate font-display text-base font-bold ${nameClass}`}>{p.riotId.split('#')[0]}</div>
           <div className="text-xs text-muted">
             impact {p.score} · {p.kills}/{p.deaths}/{p.assists}
           </div>
         </div>
       </div>
       {/* Explanation popover, opens on hover or keyboard focus */}
-      <div className="pointer-events-none absolute top-full right-0 z-30 mt-2 w-[390px] translate-y-1 rounded-xl border border-white/20 bg-[#120b24] p-3 text-xs opacity-0 shadow-[0_18px_50px_-10px_rgb(0_0_0/0.85)] transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus:translate-y-0 group-focus:opacity-100">
+      <div className="pointer-events-none absolute top-full right-0 z-30 mt-2 w-[390px] translate-y-1 rounded-xl border border-white/20 bg-[#12131d] p-3 text-xs opacity-0 shadow-[0_18px_50px_-10px_rgb(0_0_0/0.85)] transition duration-150 group-hover:translate-y-0 group-hover:opacity-100 group-focus:translate-y-0 group-focus:opacity-100">
         <div className="mb-2 font-semibold text-text">
           {mvp ? 'Why MVP' : s.win ? 'Why biggest troll' : 'Why most to blame'} – compared with an even share of your team of{' '}
           {s.players.filter((player) => player.ally).length}
@@ -325,7 +324,7 @@ function VerdictCard({ kind, p, s }: { kind: 'mvp' | 'blame'; p: SummaryPlayer; 
                     {factor.value} <span className="opacity-70">(avg {factor.avg})</span>
                   </span>
                 </span>
-                <span className={`w-9 text-right font-bold tabular-nums ${good ? 'text-[#5fb4ff]' : 'text-[#ff7a62]'}`}>
+                <span className={`w-9 text-right font-bold tabular-nums ${good ? 'text-[#7fb0de]' : 'text-[#e08473]'}`}>
                   {good ? '+' : '−'}
                   {Math.abs(factor.points).toFixed(0)}
                 </span>
@@ -455,7 +454,7 @@ export function GameDetail() {
   return (
     <div className="page-enter mx-auto max-w-7xl px-8 py-5">
       <div className="mb-3 flex items-end gap-4">
-        <h1 className={`font-display text-3xl font-extrabold ${summary.win ? 'text-[#5fb4ff]' : 'text-[#ff7a62]'}`}>
+        <h1 className={`font-display text-3xl font-bold ${summary.win ? 'text-[#7fb0de]' : 'text-[#e08473]'}`}>
           {summary.win ? 'Victory' : 'Defeat'}
         </h1>
         <span className="on-bg pb-1 text-sm text-muted">
@@ -474,9 +473,9 @@ export function GameDetail() {
 
       <div className="stagger grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
         <div className="panel px-4 pt-3 pb-2">
-          <h2 className="mb-1 text-xs font-bold text-muted uppercase">Win / loss curve – gold lead of your team</h2>
+          <h2 className="mb-1 text-xs font-bold text-muted">Win / loss curve – gold lead of your team</h2>
           <WinCurve curve={summary.curve} kills={summary.kills} duration={summary.duration} height={150} />
-          {summary.curveSource === 'live' && <p className="mt-1 text-[11px] text-muted">Estimated from item values during the game.</p>}
+          {summary.curveSource === 'live' && <p className="mt-1 text-xs text-muted">Estimated from item values during the game.</p>}
         </div>
         {/* z-index: the staggered player rows below are their own layers, the popovers must open above them */}
         <div className="relative z-20 flex flex-col gap-3">
@@ -499,7 +498,7 @@ export function GameDetail() {
           className="tinted mt-3 rounded-2xl px-3 py-2"
           style={{ '--tint': ally ? '#2f95dc' : '#e2553f' } as CSSProperties}
         >
-          <h2 className="mb-1 text-xs font-bold uppercase" style={{ color: ally ? '#5fb4ff' : '#ff7a62' }}>
+          <h2 className="mb-1 text-xs font-bold" style={{ color: ally ? '#7fb0de' : '#e08473' }}>
             {ally ? 'Your team' : 'Enemy team'}
           </h2>
           <div className="stagger">

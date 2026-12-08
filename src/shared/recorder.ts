@@ -123,7 +123,8 @@ export function mergeRecorderSettings(base: RecorderSettings, patch: DeepPartial
     storage: { ...base.storage, ...patch?.storage },
     montage: normalizeMontage(patch?.montage, base.montage ?? DEFAULT_MONTAGE)
   }
-  merged.mode = merged.mode === 'session' ? 'session' : 'replay'
+  // whole games are recorded by the standalone °rec now; ratioAI keeps only clips (an old 'session' setting becomes 'replay')
+  merged.mode = 'replay'
   merged.quality = (['compact', 'high', 'original'] as const).includes(merged.quality) ? merged.quality : 'compact'
   merged.fps = merged.fps === 30 ? 30 : 60
   merged.replaySeconds = clamp(Math.round(Number(merged.replaySeconds) || 30), 10, 300)

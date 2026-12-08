@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { LocateFixed, Sparkles } from 'lucide-react'
+import { LocateFixed, Star } from 'lucide-react'
 import type { AchievementState, GameListEntry } from '@shared/types'
 import { SKY_RADIUS, constellationOf, rankColor } from '@shared/achievements'
 import {
@@ -372,7 +372,7 @@ export function StarMap() {
           aria-pressed={showSky}
           title="Your achievements as constellations in the sky"
         >
-          <Sparkles size={15} /> Constellations
+          <Star size={15} /> Constellations
         </button>
         <button className="btn btn-ghost" onClick={() => focus(null)}>
           Overview
@@ -397,7 +397,7 @@ export function StarMap() {
               const visit = visitOf(galaxy)
               const isHere = here?.id === galaxy.id
               const isSelected = selected?.id === galaxy.id
-              const colour = isSelected ? '#ffffff' : isHere ? '#7ef2ff' : '#ffd36b'
+              const colour = isSelected ? '#ffffff' : isHere ? '#8cbfd9' : '#e3c27a'
               return (
                 <div
                   key={galaxy.id}
@@ -419,7 +419,7 @@ export function StarMap() {
                     />
                   )}
                   <span
-                    className={`absolute top-[-8px] left-[15px] text-[11px] leading-tight font-semibold whitespace-nowrap ${isHere || isSelected ? '' : 'map-label'}`}
+                    className={`absolute top-[-8px] left-[15px] text-xs leading-tight font-semibold whitespace-nowrap ${isHere || isSelected ? '' : 'map-label'}`}
                     style={{ color: colour }}
                   >
                     {galaxy.name}
@@ -441,7 +441,7 @@ export function StarMap() {
           {selected ? (
             <>
               <div className="border-b border-line p-4">
-                <div className="font-display text-xl leading-tight font-extrabold">{selected.name}</div>
+                <div className="font-display text-xl leading-tight font-bold">{selected.name}</div>
                 <div className="mt-0.5 text-xs text-muted">
                   {selected.designation} · {galaxyKind(selected)}
                   {here && here.id !== selected.id && ` · ${length(sub(selected.pos, here.pos)).toFixed(1)} Mly from here`}
@@ -456,13 +456,13 @@ export function StarMap() {
                       className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-white/5"
                     >
                       <ChampIcon id={game.championId} size={28} tooltip={false} />
-                      <span className={`w-14 text-sm font-bold ${game.win ? 'text-[#5fb4ff]' : 'text-[#ff7a62]'}`}>
+                      <span className={`w-14 text-sm font-bold ${game.win ? 'text-[#7fb0de]' : 'text-[#e08473]'}`}>
                         {game.win ? 'Victory' : 'Defeat'}
                       </span>
                       <span className="text-sm tabular-nums">
                         {game.kda[0]}/<span className="text-loss">{game.kda[1]}</span>/{game.kda[2]}
                       </span>
-                      <span className="ml-auto text-[11px] text-muted">{formatDate(game.createdAt)}</span>
+                      <span className="ml-auto text-xs text-muted">{formatDate(game.createdAt)}</span>
                     </Link>
                   ))
                 ) : (
@@ -472,9 +472,7 @@ export function StarMap() {
             </>
           ) : (
             <>
-              <div className="border-b border-line px-4 py-3 text-[11px] font-bold tracking-wider text-muted uppercase">
-                Visited galaxies
-              </div>
+              <div className="border-b border-line px-4 py-3 text-xs font-bold text-muted">Visited galaxies</div>
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
                 {visits.map((visit) => {
                   const wins = visit.games.filter((game) => game.win).length
@@ -486,12 +484,12 @@ export function StarMap() {
                     >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{visit.galaxy.name}</span>
-                        <span className="block truncate text-[11px] text-muted">
+                        <span className="block truncate text-xs text-muted">
                           {visit.galaxy.designation} · {TYPE_NAMES[visit.galaxy.type]}
                         </span>
                       </span>
                       <span className="text-xs tabular-nums">
-                        <span className="text-[#5fb4ff]">{wins}W</span> <span className="text-[#ff7a62]">{visit.games.length - wins}L</span>
+                        <span className="text-[#7fb0de]">{wins}W</span> <span className="text-[#e08473]">{visit.games.length - wins}L</span>
                       </span>
                     </button>
                   )
@@ -511,11 +509,11 @@ function ConstellationLabel({ achievement, at }: { achievement?: AchievementStat
   if (!achievement) return null
   return (
     <div
-      className="pointer-events-none absolute z-10 w-64 rounded-xl border border-white/15 bg-[#0d0820]/90 p-3 text-xs shadow-[0_14px_40px_-10px_rgb(0_0_0/0.9)] backdrop-blur"
+      className="pointer-events-none absolute z-10 w-64 rounded-xl border border-white/15 bg-[#12131d]/90 p-3 text-xs shadow-[0_14px_40px_-10px_rgb(0_0_0/0.9)] backdrop-blur"
       style={{ left: Math.max(8, at.x + 16), top: Math.max(8, at.y - 12) }}
     >
       <div className="mb-1 flex items-center gap-2">
-        <span className="font-display text-sm font-extrabold">{achievement.name}</span>
+        <span className="font-display text-sm font-bold">{achievement.name}</span>
         <RankChip rank={achievement.rank} />
       </div>
       <p className="leading-snug text-muted">{achievement.description}</p>
