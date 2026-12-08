@@ -8,9 +8,9 @@ import {
   LayoutGrid,
   MonitorX,
   Radio,
-  Search,
+  UserRound,
   Settings as SettingsIcon,
-  Sparkles,
+  Dices,
   Trophy,
   Wrench
 } from 'lucide-react'
@@ -29,8 +29,8 @@ const NAV = [
   { to: '/live', label: 'Live', icon: Radio },
   { to: '/games', label: 'Games', icon: History },
   { to: '/clips', label: 'Clips', icon: Clapperboard },
-  { to: '/mayhem', label: 'Mayhem', icon: Sparkles },
-  { to: '/profile', label: 'Profile', icon: Search },
+  { to: '/mayhem', label: 'Mayhem', icon: Dices },
+  { to: '/profile', label: 'Profile', icon: UserRound },
   { to: '/data', label: 'Data', icon: Database },
   // developer tools, only in `npm run dev`
   ...(import.meta.env.DEV ? [{ to: '/admin', label: 'Admin', icon: Wrench }] : [])
@@ -65,8 +65,8 @@ export function Logo({ size = 30 }: { size?: number }) {
 /** "ratioAI" text logo */
 export function Wordmark({ className = '' }: { className?: string }) {
   return (
-    <span className={`font-display font-extrabold tracking-tight ${className}`}>
-      ratio<span className="iridescent-text">AI</span>
+    <span className={`font-display font-bold tracking-tight ${className}`}>
+      ratio<span className="text-accent">AI</span>
     </span>
   )
 }
@@ -211,7 +211,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <RecorderIndicator />
           {crawler?.running && (
             <span className="flex items-center gap-2 text-muted">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
+              <span className="h-2 w-2 rounded-full bg-accent" />
               Crawler ({crawler.mode === 'aram' ? 'ARAM' : 'Ranked'}): {num(crawler.matchesThisRun)} matches
             </span>
           )}
@@ -262,8 +262,8 @@ export function Layout({ children }: { children: ReactNode }) {
 export function PageHeader({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <h1 className="font-display text-[28px] leading-tight font-extrabold tracking-tight">
-        <span className="iridescent-text">{title}</span>
+      <h1 className="font-display text-[30px] leading-tight font-semibold">
+        <span className="title-text">{title}</span>
       </h1>
       {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
     </div>

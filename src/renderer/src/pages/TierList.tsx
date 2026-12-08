@@ -7,6 +7,7 @@ import { api } from '@/lib/api'
 import { num, pct, wrColor } from '@/lib/format'
 import { useApp, useAsync } from '@/lib/store'
 import { ChampIcon, RoleIcon, TierBadge } from '@/components/icons'
+import { Help, type GlossaryKey } from '@/components/Help'
 import { EmptyState, LoadFailed, PageHeader, Spinner } from '@/components/Layout'
 import { NoDataHint } from './NoDataHint'
 
@@ -84,7 +85,7 @@ export function TierList() {
 
   // A column head that sorts by its column. Called as a plain function, not used as a component: a
   // component made anew on every render is mounted anew too, and its button would lose the focus.
-  const th = (k: SortKey, children: React.ReactNode, className = '') => (
+  const th = (k: SortKey, children: React.ReactNode, className = '', help?: GlossaryKey) => (
     <th
       key={k}
       className={`px-3 py-3 font-semibold select-none ${className}`}
@@ -98,6 +99,7 @@ export function TierList() {
         {children}
         {sort.key === k && (sort.dir === 1 ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
       </button>
+      {help && <Help term={help} below className="ml-1" />}
     </th>
   )
 
@@ -139,10 +141,10 @@ export function TierList() {
               <tr>
                 {th('rank', '#', 'w-16 text-center')}
                 {th('name', 'Champion')}
-                {th('tier', 'Tier')}
-                {th('winRate', 'Win rate')}
-                {th('pickRate', 'Pick rate')}
-                {!aram && th('banRate', 'Ban rate')}
+                {th('tier', 'Tier', '', 'tier')}
+                {th('winRate', 'Win rate', '', 'winRate')}
+                {th('pickRate', 'Pick rate', '', 'pickRate')}
+                {!aram && th('banRate', 'Ban rate', '', 'banRate')}
                 {th('games', 'Games', 'text-right')}
               </tr>
             </thead>

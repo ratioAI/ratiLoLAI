@@ -70,11 +70,11 @@ export function AugmentFrame({
               <span className="block max-w-[240px]">
                 <span className="flex items-center gap-2">
                   <b>{augment.name}</b>
-                  <span className="rounded px-1 text-[10px] font-black text-bg" style={{ background: 'var(--color-gold)' }}>
+                  <span className="rounded px-1 text-[10px] font-bold text-bg" style={{ background: 'var(--color-gold)' }}>
                     {tier}
                   </span>
                 </span>
-                <span className="block text-[11px]" style={{ color: RARITY_COLORS[augment.rarity] }}>
+                <span className="block text-xs" style={{ color: RARITY_COLORS[augment.rarity] }}>
                   {RARITY_LABELS[augment.rarity]}
                   {augment.pickRate != null && <span className="text-muted"> · picked {augment.pickRate.toFixed(1)}%</span>}
                 </span>

@@ -90,12 +90,12 @@ function ProfileView({ p }: { p: ProfileData }) {
         <div className="panel flex items-center gap-4 p-5">
           <span className="relative">
             <GameImage src={img.profileIcon(data, p.profileIconId)} size={72} alt="icon" rounded="rounded-2xl" />
-            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-bg px-1.5 text-[11px] font-bold ring-1 ring-line">
+            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-md bg-bg px-1.5 text-xs font-bold ring-1 ring-line">
               {p.summonerLevel}
             </span>
           </span>
           <div className="min-w-0">
-            <div className="truncate text-xl font-extrabold">{p.gameName}</div>
+            <div className="truncate text-xl font-bold">{p.gameName}</div>
             <div className="text-sm text-muted">
               #{p.tagLine} · {PLATFORMS[p.platform].label}
             </div>
@@ -109,9 +109,9 @@ function ProfileView({ p }: { p: ProfileData }) {
         ))}
 
         <div className="panel p-5">
-          <h3 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">Last {games.length} games</h3>
+          <h3 className="mb-3 text-xs font-bold text-muted">Last {games.length} games</h3>
           <div className="mb-4 flex items-baseline gap-3">
-            <span className="text-2xl font-extrabold" style={{ color: wrColor(wins / Math.max(1, games.length)) }}>
+            <span className="text-2xl font-bold" style={{ color: wrColor(wins / Math.max(1, games.length)) }}>
               {pct(wins / Math.max(1, games.length), 0)}
             </span>
             <span className="text-sm text-muted">
@@ -136,13 +136,13 @@ function ProfileView({ p }: { p: ProfileData }) {
 
         {p.mastery.length > 0 && (
           <div className="panel p-5">
-            <h3 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">Mastery</h3>
+            <h3 className="mb-3 text-xs font-bold text-muted">Mastery</h3>
             <div className="grid grid-cols-3 gap-3">
               {p.mastery.map((mastery) => (
                 <div key={mastery.championId} className="flex flex-col items-center gap-1 text-center">
                   <ChampIcon id={mastery.championId} size={44} />
                   <span className="text-xs font-semibold">Lvl {mastery.level}</span>
-                  <span className="text-[11px] text-muted">{num(mastery.points)}</span>
+                  <span className="text-xs text-muted">{num(mastery.points)}</span>
                 </div>
               ))}
             </div>
@@ -191,10 +191,10 @@ function SharedHistory({ p }: { p: ProfileData }) {
     )
   return (
     <div className="tinted rounded-2xl p-5" style={{ ['--tint' as string]: color }}>
-      <h3 className="mb-3 text-xs font-bold tracking-wide text-muted uppercase">Your history with this player</h3>
+      <h3 className="mb-3 text-xs font-bold text-muted">Your history with this player</h3>
       <div className="mb-3 flex items-center gap-2" title={encounterTitle(encounter)}>
         <EncounterIcon kind={encounter.kind} size={18} />
-        <span className="font-display text-lg font-extrabold" style={{ color }}>
+        <span className="font-display text-lg font-bold" style={{ color }}>
           {ENCOUNTER_LABELS[encounter.kind]}
         </span>
       </div>
@@ -216,7 +216,7 @@ function RankCard({ queue, entry }: { queue: string; entry?: RankedEntry }) {
   if (!entry)
     return (
       <div className="panel p-5">
-        <div className="text-xs font-bold text-muted uppercase">{label}</div>
+        <div className="text-xs font-bold text-muted">{label}</div>
         <div className="mt-1 text-sm text-muted">Unranked</div>
       </div>
     )
@@ -226,14 +226,14 @@ function RankCard({ queue, entry }: { queue: string; entry?: RankedEntry }) {
   return (
     <div className="panel flex items-center gap-4 p-5">
       <div
-        className="flex h-14 w-14 items-center justify-center rounded-2xl text-lg font-black"
+        className="flex h-14 w-14 items-center justify-center rounded-2xl text-lg font-bold"
         style={{ color: RANK_COLORS[entry.tier], background: `color-mix(in srgb, ${RANK_COLORS[entry.tier]} 14%, transparent)` }}
       >
         {entry.tier.charAt(0)}
         {apex ? '' : ['I', 'II', 'III', 'IV'].indexOf(entry.rank) + 1}
       </div>
       <div className="flex-1">
-        <div className="text-xs font-bold text-muted uppercase">{label}</div>
+        <div className="text-xs font-bold text-muted">{label}</div>
         <div className="font-bold" style={{ color: RANK_COLORS[entry.tier] }}>
           {entry.tier.charAt(0) + entry.tier.slice(1).toLowerCase()} {apex ? '' : entry.rank}{' '}
           <span className="text-text">{entry.leaguePoints} LP</span>
@@ -255,11 +255,8 @@ function MatchRow({ m, puuid }: { m: MatchSummary; puuid: string }) {
   const minutes = m.gameDuration / 60
   return (
     <div
-      className="panel flex items-center gap-4 overflow-hidden border-l-4 p-3"
-      style={{
-        borderLeftColor: color,
-        background: `linear-gradient(90deg, color-mix(in srgb, ${color} 7%, var(--color-panel)), var(--color-panel) 45%)`
-      }}
+      className="panel flex items-center gap-4 overflow-hidden p-3"
+      style={{ background: `color-mix(in srgb, ${color} 6%, var(--color-panel))` }}
     >
       <div className="w-24 shrink-0 text-xs whitespace-nowrap">
         <div className="font-bold" style={{ color }}>
@@ -303,7 +300,7 @@ function MatchRow({ m, puuid }: { m: MatchSummary; puuid: string }) {
             {m.teams
               .filter((participant) => participant.teamId === teamId)
               .map((participant) => (
-                <div key={participant.puuid} className="flex w-28 items-center gap-1 text-[11px]">
+                <div key={participant.puuid} className="flex w-28 items-center gap-1 text-xs">
                   <ChampIcon id={participant.championId} size={15} tooltip={false} className="rounded" />
                   <span className={`truncate ${participant.puuid === puuid ? 'font-bold text-text' : 'text-muted'}`}>
                     {participant.riotId.split('#')[0]}

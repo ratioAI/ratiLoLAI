@@ -5,6 +5,7 @@ import type { LeaderboardEntry } from '@shared/types'
 import { podium, type PodiumKind } from '@shared/leaderboard'
 import { api } from '@/lib/api'
 import { ChampIcon } from '@/components/icons'
+import { Help, type GlossaryKey } from '@/components/Help'
 import { EmptyState, LoadFailed, PageHeader, PageLoading, errorText } from '@/components/Layout'
 
 const pct = (part: number, whole: number): string => `${whole ? Math.round((part / whole) * 100) : 0} %`
@@ -12,9 +13,9 @@ const shortName = (riotId: string): string => riotId.split('#')[0]
 
 const STYLE: Record<PodiumKind, { title: string; unit: string; accent: string; steps: [string, string, string] }> = {
   // gold, silver, bronze
-  mvp: { title: 'MVP', unit: 'MVP', accent: '#f2c14e', steps: ['#f2c14e', '#cfd6e4', '#d08a4e'] },
+  mvp: { title: 'MVP', unit: 'MVP', accent: '#e3c27a', steps: ['#e3c27a', '#c9d0dc', '#c98d5c'] },
   // three reds, darkest for third place
-  troll: { title: 'Troll', unit: 'Troll', accent: '#ff7a62', steps: ['#ff6a4d', '#d9584a', '#a84a48'] }
+  troll: { title: 'Troll', unit: 'Troll', accent: '#e08473', steps: ['#e08473', '#c56a62', '#9c5a57'] }
 }
 const STEP_HEIGHT = [132, 96, 68]
 
@@ -33,12 +34,12 @@ function Step({ entry, place, kind }: { entry: LeaderboardEntry | undefined; pla
                 {kind === 'mvp' ? <Crown size={20} /> : <Skull size={18} />}
               </span>
             )}
-            <span className="block overflow-hidden rounded-full" style={{ boxShadow: `0 0 0 2px ${colour}, 0 0 22px -4px ${colour}` }}>
+            <span className="block overflow-hidden rounded-full" style={{ boxShadow: `0 0 0 2px ${colour}` }}>
               <ChampIcon id={entry.championId} size={place === 0 ? 64 : 50} tooltip={false} />
             </span>
           </div>
           <div
-            className={`mt-2 w-full truncate text-center font-display text-sm font-extrabold ${entry.me ? 'text-gold' : 'text-text'}`}
+            className={`mt-2 w-full truncate text-center font-display text-sm font-bold ${entry.me ? 'text-gold' : 'text-text'}`}
             title={entry.riotId}
           >
             {shortName(entry.riotId)}
@@ -46,7 +47,7 @@ function Step({ entry, place, kind }: { entry: LeaderboardEntry | undefined; pla
           <div className="text-sm font-bold tabular-nums" style={{ color: colour }}>
             {count}× {style.unit}
           </div>
-          <div className="text-[11px] text-muted tabular-nums">
+          <div className="text-xs text-muted tabular-nums">
             {pct(count, entry.games)} of {entry.games}
           </div>
         </div>
@@ -54,11 +55,11 @@ function Step({ entry, place, kind }: { entry: LeaderboardEntry | undefined; pla
         <div className="mb-2 text-xs text-muted">–</div>
       )}
       <div
-        className="podium-step flex w-full items-start justify-center rounded-t-xl pt-2 font-display text-3xl font-extrabold"
+        className="podium-step flex w-full items-start justify-center rounded-t-xl pt-2 font-display text-3xl font-bold"
         style={{
           height: STEP_HEIGHT[place],
           color: `${colour}`,
-          background: `linear-gradient(180deg, ${colour}55, ${colour}14), var(--color-panel)`,
+          background: `color-mix(in srgb, ${colour} 16%, var(--color-panel))`,
           borderTop: `2px solid ${colour}`,
           animationDelay: `${place * 120}ms`
         }}
@@ -74,7 +75,7 @@ function Podium({ entries, kind }: { entries: LeaderboardEntry[]; kind: PodiumKi
   const style = STYLE[kind]
   return (
     <div className="panel flex flex-col px-5 pt-4" style={{ borderColor: `${style.accent}55` }}>
-      <h2 className="mb-6 flex items-center gap-2 text-sm font-bold tracking-wider uppercase" style={{ color: style.accent }}>
+      <h2 className="mb-6 flex items-center gap-2 text-sm font-bold" style={{ color: style.accent }}>
         {kind === 'mvp' ? <Crown size={16} /> : <Skull size={16} />} {style.title}
       </h2>
       {/* second place left, winner in the middle, third right */}
@@ -93,22 +94,34 @@ const COLUMNS: {
   label: string
   value: (entry: LeaderboardEntry) => number
   text: (entry: LeaderboardEntry) => string
-  title?: string
+  help?: GlossaryKey
 }[] = [
   { key: 'games', label: 'Games', value: (entry) => entry.games, text: (entry) => String(entry.games) },
   { key: 'winRate', label: 'Win rate', value: (entry) => entry.wins / entry.games, text: (entry) => pct(entry.wins, entry.games) },
-  { key: 'mvps', label: 'MVP', value: (entry) => entry.mvps, text: (entry) => String(entry.mvps) },
-  { key: 'mvpRate', label: 'MVP rate', value: (entry) => entry.mvps / entry.games, text: (entry) => pct(entry.mvps, entry.games) },
-  { key: 'trolls', label: 'Troll', value: (entry) => entry.trolls, text: (entry) => String(entry.trolls) },
-  { key: 'trollRate', label: 'Troll rate', value: (entry) => entry.trolls / entry.games, text: (entry) => pct(entry.trolls, entry.games) },
-  { key: 'avgScore', label: 'Ø impact', value: (entry) => entry.avgScore, text: (entry) => String(entry.avgScore) },
+  { key: 'mvps', label: 'MVP', value: (entry) => entry.mvps, text: (entry) => String(entry.mvps), help: 'mvp' },
+  {
+    key: 'mvpRate',
+    label: 'MVP rate',
+    value: (entry) => entry.mvps / entry.games,
+    text: (entry) => pct(entry.mvps, entry.games),
+    help: 'mvpRate'
+  },
+  { key: 'trolls', label: 'Troll', value: (entry) => entry.trolls, text: (entry) => String(entry.trolls), help: 'troll' },
+  {
+    key: 'trollRate',
+    label: 'Troll rate',
+    value: (entry) => entry.trolls / entry.games,
+    text: (entry) => pct(entry.trolls, entry.games),
+    help: 'trollRate'
+  },
+  { key: 'avgScore', label: 'Ø impact', value: (entry) => entry.avgScore, text: (entry) => String(entry.avgScore), help: 'impact' },
   {
     key: 'avgWill',
     label: 'Ø will',
     // players without a judged game go to the end
     value: (entry) => entry.avgWill ?? -1,
     text: (entry) => (entry.avgWill === null ? '–' : String(entry.avgWill)),
-    title: 'Average will to win (0–100) of your team in their games – 50 is a typical team. Older games count once they were opened.'
+    help: 'will'
   }
 ]
 
@@ -154,14 +167,15 @@ export function Leaderboard() {
           <div className="panel mt-4 overflow-hidden">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-line text-left text-[11px] tracking-wider text-muted uppercase">
+                <tr className="border-b border-line text-left text-xs text-muted">
                   <th className="px-4 py-2.5 font-bold">Player</th>
-                  {COLUMNS.map(({ key, label, title }) => (
-                    <th key={key} className="px-3 py-2.5 text-right font-bold" title={title}>
-                      <button className={`uppercase ${sort === key ? 'text-accent' : 'hover:text-text'}`} onClick={() => setSort(key)}>
+                  {COLUMNS.map(({ key, label, help }) => (
+                    <th key={key} className="px-3 py-2.5 text-right font-bold whitespace-nowrap">
+                      <button className={`${sort === key ? 'text-accent' : 'hover:text-text'}`} onClick={() => setSort(key)}>
                         {label}
                         {sort === key ? ' ▾' : ''}
                       </button>
+                      {help && <Help term={help} below end={key === 'avgScore' || key === 'avgWill'} className="ml-1" />}
                     </th>
                   ))}
                 </tr>
@@ -184,7 +198,7 @@ export function Leaderboard() {
                             : undefined
                         }
                         className={`px-3 py-2 text-right tabular-nums ${
-                          key === 'mvps' ? 'font-bold text-[#f2c14e]' : key === 'trolls' ? 'font-bold text-[#ff7a62]' : 'text-text'
+                          key === 'mvps' ? 'font-bold text-gold' : key === 'trolls' ? 'font-bold text-[#e08473]' : 'text-text'
                         }`}
                       >
                         {text(entry)}

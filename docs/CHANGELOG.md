@@ -1,6 +1,16 @@
 # Changelog
 
-## Next
+## 1.4.0
+
+- **A quieter look.** The neon is gone: page titles are plain instead of rainbow gradients, the main button is a flat colour without glow, panels have a quiet hairline instead of a shimmering border, and the palette is a near-black space blue with one muted violet accent. Win/loss and tier colours are toned down to match.
+- **Deep space instead of swirls.** Behind every page except the games pages there is now a dark star field with a faint galactic band and a few far galaxies, drifting slowly (*Settings › Appearance*: Drifting, Calm, Still). The games pages keep their planet sky.
+- **New type.** Page titles and big results use Chakra Petch, everything else IBM Plex Sans. No more 11 px labels, section titles are written normally instead of in spaced capitals.
+- **Clips are clips only.** Whole games are recorded by the standalone recorder °rec now, so the *Whole games* tab, the whole-game recording on a game's page and the *Whole game* mode are gone; an old *Whole game* setting becomes instant replay. Old whole-game recordings are still removed by *Clean up*. Champion, mode, date and favourites moved into a *Filter* menu, so the toolbar fits in one row.
+- **Help where the numbers are.** A small *?* explains tier, win/pick/ban rate, impact, will to win, MVP and troll right where they appear (tier list, champion page, Live, leaderboard); every tier badge explains itself on hover.
+- Every page has the same width, so the title no longer jumps when you switch pages. Text you may want to copy (names, numbers, error details) can be selected.
+- One icon per meaning (Mayhem has dice, Profile a person, Clean up an eraser …), the home page shows client, data and crawler in one status bar, and *Riot's game data could not be loaded* explains itself and offers *Try again*.
+- Calmer motion: pages no longer glide in, status dots no longer pulse (the red recording dot still does).
+- Security: every window now runs in Chromium's sandbox.
 
 - **Share your data.** *Data › Share your data* saves everything you crawled – every patch, ranked and ARAM – as one file (*Export*), and takes over a file a friend sent you (*Import*). Whoever imports it has tier lists, builds and the auto-import without a Riot API key and without crawling. Your own data is never replaced by less: per patch and mode the side with more matches stays. The file carries the ids of the matches it counted, so crawling on top of an imported file never counts a match twice. Nothing is sent anywhere – you pass the file on yourself.
 - **The month recap is a film.** At the first start after a month you played in, ratioAI flies you towards a huge black hole – the disk bent over it by its own gravity – and lets you fall through the horizon into the dark. Behind it the tesseract opens: a shaft of glowing strands in which you click through the moments of the month one by one (arrow keys, or the dots; *Open this game* goes to the game). It plays once per month and never while a game is being set up or played; a click, Esc, Space or Enter skips the flight. *Play* on the recap page shows it again for any month. Without a real GPU, with reduced motion or with the static background there is no flight, only the moments.

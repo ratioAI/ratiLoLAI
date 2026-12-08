@@ -161,7 +161,7 @@ export function WinCurve({
       </svg>
       {hovered && (
         <div
-          className="pointer-events-none absolute top-2 rounded-lg border border-white/15 bg-[#120b24] px-2.5 py-1.5 text-xs shadow-xl"
+          className="pointer-events-none absolute top-2 rounded-lg border border-white/15 bg-[#12131d] px-2.5 py-1.5 text-xs shadow-xl"
           style={{ left: Math.min(w - 150, Math.max(0, x(hovered.t) + 10)) }}
         >
           <div className="font-bold text-text">{clock(hovered.t)}</div>
@@ -174,7 +174,7 @@ export function WinCurve({
           </div>
         </div>
       )}
-      <div className="mt-1 flex items-center gap-4 text-[11px] text-muted">
+      <div className="mt-1 flex items-center gap-4 text-xs text-muted">
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full" style={{ background: AHEAD }} /> your team ahead · your kills
         </span>

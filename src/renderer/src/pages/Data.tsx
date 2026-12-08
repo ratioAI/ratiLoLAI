@@ -35,7 +35,7 @@ export function Data() {
     : []
 
   return (
-    <div className="page-enter mx-auto max-w-5xl p-8">
+    <div className="page-enter mx-auto max-w-6xl p-8">
       <PageHeader title="Data & crawler">
         {running ? (
           <button className="btn btn-ghost" onClick={() => api.crawlerStop()}>
@@ -102,7 +102,7 @@ export function Data() {
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-bg-2">
           <div
-            className={`h-full rounded-full bg-gradient-to-r from-accent to-[#4ea3ff] transition-all ${running ? 'animate-pulse' : ''}`}
+            className="h-full rounded-full bg-accent transition-all"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
@@ -128,7 +128,7 @@ export function Data() {
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <div className="panel p-5">
-          <h2 className="mb-3 text-sm font-bold tracking-wide text-muted uppercase">Stored patches ({GAME_MODES[mode].label})</h2>
+          <h2 className="mb-3 text-sm font-bold text-muted">Stored patches ({GAME_MODES[mode].label})</h2>
           {patches.length ? (
             <div className="space-y-2">
               {patches.map((patchStats) => (
@@ -157,7 +157,7 @@ export function Data() {
           )}
         </div>
         <div className="panel p-5 text-sm leading-relaxed text-muted">
-          <h2 className="mb-3 text-sm font-bold tracking-wide uppercase">How it works</h2>
+          <h2 className="mb-3 text-sm font-bold">How it works</h2>
           <ol className="list-decimal space-y-1.5 pl-5">
             <li>Fetches the Challenger, Grandmaster and Master players of your region(s).</li>
             <li>Downloads their recent matches incl. timeline (purchase order, skills).</li>
@@ -211,7 +211,7 @@ function ShareData({ running }: { running: boolean }) {
   return (
     <div className="panel mb-5 p-5">
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="flex-1 text-sm font-bold tracking-wide text-muted uppercase">Share your data</h2>
+        <h2 className="flex-1 text-sm font-bold text-muted">Share your data</h2>
         <button
           className="btn btn-ghost"
           disabled={busy}

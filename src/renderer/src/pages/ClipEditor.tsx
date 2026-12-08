@@ -575,8 +575,8 @@ export function ClipEditor() {
         <button className="btn btn-ghost px-2.5" onClick={() => navigate('/clips')} title="Back to Clips">
           <ChevronLeft size={16} />
         </button>
-        <h1 className="min-w-0 truncate font-display text-xl font-extrabold">
-          <span className="iridescent-text">Edit</span> · {clipTitle(owner)}
+        <h1 className="min-w-0 truncate font-display text-xl font-bold">
+          <span className="title-text">Edit</span> · {clipTitle(owner)}
         </h1>
         {saved === 'failed' ? (
           <button className="text-xs font-semibold text-loss" onClick={flushSave} title="Your changes are not on the disk yet – click to try again">
@@ -743,7 +743,7 @@ export function ClipEditor() {
                     <Slider label={`Shows from ${seconds(selectedText.start)}`} value={selectedText.start} min={0} max={total} step={0.1} onChange={(start) => patchText(selectedText.id, { start: Math.min(start, (selectedText.end ?? total) - 0.2) })} />
                     <Slider label={`until ${seconds(selectedText.end ?? total)}`} value={selectedText.end ?? total} min={0} max={total} step={0.1} onChange={(end) => patchText(selectedText.id, { end: end >= total - 0.05 ? null : Math.max(end, selectedText.start + 0.2) })} />
                     <Slider label="Fade in / out" value={selectedText.fade} min={0} max={2} step={0.1} onChange={(fade) => patchText(selectedText.id, { fade })} />
-                    {selectedText.kind === 'box' && <p className="text-[11px] text-muted">Drag the text on the preview to move it.</p>}
+                    {selectedText.kind === 'box' && <p className="text-xs text-muted">Drag the text on the preview to move it.</p>}
                   </div>
                 )}
               </>
@@ -785,10 +785,10 @@ export function ClipEditor() {
                     <Slider label="Size" value={selectedSticker.scale} min={0.04} max={0.6} step={0.01} onChange={(scale) => patchSticker(selectedSticker.id, { scale })} />
                     <Slider label={`Shows from ${seconds(selectedSticker.start)}`} value={selectedSticker.start} min={0} max={total} step={0.1} onChange={(start) => patchSticker(selectedSticker.id, { start: Math.min(start, (selectedSticker.end ?? total) - 0.2) })} />
                     <Slider label={`until ${seconds(selectedSticker.end ?? total)}`} value={selectedSticker.end ?? total} min={0} max={total} step={0.1} onChange={(end) => patchSticker(selectedSticker.id, { end: end >= total - 0.05 ? null : Math.max(end, selectedSticker.start + 0.2) })} />
-                    <p className="text-[11px] text-muted">Drag the sticker on the preview to move it.</p>
+                    <p className="text-xs text-muted">Drag the sticker on the preview to move it.</p>
                   </div>
                 )}
-                <p className="text-[11px] text-muted">Emoji: Twemoji, CC-BY 4.0.</p>
+                <p className="text-xs text-muted">Emoji: Twemoji, CC-BY 4.0.</p>
               </>
             )}
 
@@ -907,7 +907,7 @@ export function ClipEditor() {
 }
 
 function ToolLabel({ children }: { children: ReactNode }) {
-  return <div className="text-[11px] font-bold tracking-[0.14em] text-muted uppercase">{children}</div>
+  return <div className="text-xs font-bold tracking-[0.14em] text-muted">{children}</div>
 }
 
 function Slider({ label, value, min, max, step, onChange, onStart }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void; onStart?: () => void }) {
@@ -923,7 +923,7 @@ function Modal({ title, onClose, children, wide }: { title: string; onClose: () 
   return (
     <Dialog onClose={onClose} label={title} className={`${wide ? 'max-w-3xl' : 'max-w-2xl'} p-6`}>
       <div className="mb-4 flex items-center">
-        <h2 className="flex-1 font-display text-xl font-extrabold">{title}</h2>
+        <h2 className="flex-1 font-display text-xl font-bold">{title}</h2>
         <button className="btn btn-ghost px-2 py-1.5" onClick={onClose} title="Close (Esc)" aria-label="Close">
           <X size={16} />
         </button>
@@ -961,7 +961,7 @@ function MusicTool({ project, total, set }: { project: EditProject; total: numbe
       >
         <FolderOpen size={14} /> Your own audio file
       </button>
-      <p className="text-[11px] leading-relaxed text-muted">
+      <p className="text-xs leading-relaxed text-muted">
         ratioAI comes with no chart music and downloads none. If you add a song of your own, you are responsible for the rights when you share the clip.
       </p>
       {music && (
@@ -1053,8 +1053,8 @@ function Timeline({
     })
   }
   const items = [
-    ...project.texts.map((text) => ({ key: `t${text.id}`, label: text.text, start: text.start, end: text.end ?? total, select: { type: 'text', id: text.id } as Selection, color: '#ff7ad9' })),
-    ...project.stickers.map((sticker, index) => ({ key: `s${sticker.id}`, label: `Sticker ${index + 1}`, start: sticker.start, end: sticker.end ?? total, select: { type: 'sticker', id: sticker.id } as Selection, color: '#6fe8ff' }))
+    ...project.texts.map((text) => ({ key: `t${text.id}`, label: text.text, start: text.start, end: text.end ?? total, select: { type: 'text', id: text.id } as Selection, color: '#b4a3ee' })),
+    ...project.stickers.map((sticker, index) => ({ key: `s${sticker.id}`, label: `Sticker ${index + 1}`, start: sticker.start, end: sticker.end ?? total, select: { type: 'sticker', id: sticker.id } as Selection, color: '#8cbfd9' }))
   ]
   return (
     <div className="panel mt-3 shrink-0 select-none px-4 py-3">
@@ -1077,7 +1077,7 @@ function Timeline({
                 key={entry.index}
                 onPointerDown={() => onSelect({ type: 'part', index: entry.index })}
                 className={`absolute top-0 h-full overflow-hidden rounded-lg border ${active ? 'border-accent' : 'border-white/15'}`}
-                style={{ left: pct(entry.start), width: pct(entry.end - entry.start), background: 'linear-gradient(135deg, rgb(123 92 255 / 0.5), rgb(229 139 255 / 0.28))' }}
+                style={{ left: pct(entry.start), width: pct(entry.end - entry.start), background: 'rgb(180 163 238 / 0.35)' }}
               >
                 <Waveform peaks={peaks[entry.part.clipId] ?? null} from={entry.part.in} to={entry.part.out} total={(clip?.durationMs ?? 0) / 1000} />
                 <span className="pointer-events-none absolute top-1 left-2.5 truncate text-[10px] font-semibold text-white/90">
@@ -1093,7 +1093,7 @@ function Timeline({
             <button
               key={`x${entry.index}`}
               onClick={() => onTransition(entry.index - 1)}
-              className="absolute -top-2 z-10 -translate-x-1/2 rounded-md border border-line bg-bg-2 px-1.5 py-0.5 text-[9px] font-bold text-accent"
+              className="absolute -top-2 z-10 -translate-x-1/2 rounded-md border border-line bg-bg-2 px-1.5 py-0.5 text-[10px] font-bold text-accent"
               style={{ left: pct(entry.start + entry.overlap / 2) }}
               title="Transition: click to change"
             >
@@ -1108,7 +1108,7 @@ function Timeline({
               <button
                 key={item.key}
                 onClick={() => onSelect(item.select)}
-                className="absolute h-4 truncate rounded px-1.5 text-left text-[9px] font-semibold text-[#150a24]"
+                className="absolute h-4 truncate rounded px-1.5 text-left text-[10px] font-semibold text-[#150a24]"
                 style={{ left: pct(item.start), width: pct(Math.max(0.3, item.end - item.start)), top: row * 18, background: item.color }}
               >
                 {item.label}
@@ -1118,7 +1118,7 @@ function Timeline({
         )}
         {/* music */}
         {project.music && (
-          <div className="mt-1.5 flex h-4 items-center gap-1.5 truncate rounded bg-[#5fe0a0]/80 px-1.5 text-[9px] font-semibold text-[#06231a]">
+          <div className="mt-1.5 flex h-4 items-center gap-1.5 truncate rounded bg-[#5fe0a0]/80 px-1.5 text-[10px] font-semibold text-[#06231a]">
             <Music size={10} /> {project.music.name}
           </div>
         )}
@@ -1192,7 +1192,7 @@ export function ExportDialog({
                 className={`rounded-xl border p-3 text-left ${options.preset === preset.id ? 'border-accent bg-accent/10' : 'border-line hover:border-accent/50'}`}
               >
                 <div className="text-sm font-bold">{preset.name}</div>
-                <div className="mt-1 text-[11px] leading-snug text-muted">{preset.hint}</div>
+                <div className="mt-1 text-xs leading-snug text-muted">{preset.hint}</div>
               </button>
             ))}
           </div>
@@ -1281,7 +1281,7 @@ export function ExportDialog({
             <span className="tabular-nums text-muted">{Math.round(job.progress * 100)} %</span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-panel-2">
-            <div className="h-full rounded-full transition-all" style={{ width: `${Math.round(job.progress * 100)}%`, background: 'linear-gradient(90deg, #ff7ad9, #b58bff, #6fe8ff)' }} />
+            <div className="h-full rounded-full transition-all" style={{ width: `${Math.round(job.progress * 100)}%`, background: 'var(--color-accent)' }} />
           </div>
           <div className="mt-5 flex justify-end gap-2">
             <button className="btn btn-ghost" onClick={onClose}>

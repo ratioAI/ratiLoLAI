@@ -92,355 +92,357 @@ export function Settings() {
   }
 
   return (
-    <div className="page-enter mx-auto max-w-3xl p-8">
+    <div className="page-enter mx-auto max-w-6xl p-8">
       <PageHeader title="Settings" />
-      {saveError && (
-        <div className="panel sticky top-3 z-20 mb-4 flex items-center gap-3 px-4 py-3 text-sm text-loss" role="alert">
-          <span className="min-w-0 flex-1">Your last change could not be saved: {saveError}</span>
-          <button className="btn btn-ghost px-2 py-1" onClick={() => setSaveError(null)} aria-label="Dismiss" title="Dismiss">
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <div className="max-w-3xl">
+        {saveError && (
+          <div className="panel sticky top-3 z-20 mb-4 flex items-center gap-3 px-4 py-3 text-sm text-loss" role="alert">
+            <span className="min-w-0 flex-1">Your last change could not be saved: {saveError}</span>
+            <button className="btn btn-ghost px-2 py-1" onClick={() => setSaveError(null)} aria-label="Dismiss" title="Dismiss">
+              <X size={14} />
+            </button>
+          </div>
+        )}
 
-      <Group title="Riot API">
-        <p className="mb-3 text-sm text-muted">
-          The key is stored encrypted (Windows DPAPI / macOS Keychain) and only used for requests to the official Riot API.
-          {settings.hasApiKey && <span className="ml-1 font-semibold text-win">A key is saved.</span>}
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="password"
-            className="input flex-1"
-            placeholder="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-            value={apiKey}
-            onChange={(event) => setApiKey(event.target.value)}
-          />
-          {apiKey || !settings.hasApiKey ? (
-            <button className="btn btn-primary" disabled={saving || !apiKey} onClick={saveKey}>
-              {saving ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
-              Save & test
-            </button>
-          ) : (
-            <button className="btn btn-ghost text-loss" disabled={saving} onClick={() => setRemovingKey(true)}>
-              <KeyRound size={15} /> Remove key
-            </button>
+        <Group title="Riot API">
+          <p className="mb-3 text-sm text-muted">
+            The key is stored encrypted (Windows DPAPI / macOS Keychain) and only used for requests to the official Riot API.
+            {settings.hasApiKey && <span className="ml-1 font-semibold text-win">A key is saved.</span>}
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              className="input flex-1"
+              placeholder="RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              value={apiKey}
+              onChange={(event) => setApiKey(event.target.value)}
+            />
+            {apiKey || !settings.hasApiKey ? (
+              <button className="btn btn-primary" disabled={saving || !apiKey} onClick={saveKey}>
+                {saving ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
+                Save & test
+              </button>
+            ) : (
+              <button className="btn btn-ghost text-loss" disabled={saving} onClick={() => setRemovingKey(true)}>
+                <KeyRound size={15} /> Remove key
+              </button>
+            )}
+          </div>
+          {removingKey && (
+            <ConfirmDialog title="Remove the Riot API key?" confirmLabel="Remove key" onConfirm={saveKey} onCancel={() => setRemovingKey(false)}>
+              The crawler and the profile search stop working until you save a key again.
+            </ConfirmDialog>
           )}
-        </div>
-        {removingKey && (
-          <ConfirmDialog title="Remove the Riot API key?" confirmLabel="Remove key" onConfirm={saveKey} onCancel={() => setRemovingKey(false)}>
-            The crawler and the profile search stop working until you save a key again.
-          </ConfirmDialog>
-        )}
-        {saving && apiKey && (
-          <p className="mt-2 text-sm text-muted">Testing the key … a freshly generated key can take Riot a few seconds to activate.</p>
-        )}
-        {!saving && keyStatus && <p className={`mt-2 text-sm ${keyStatus.ok ? 'text-win' : 'text-loss'}`}>{keyStatus.message}</p>}
-        <button
-          className="mt-3 inline-flex items-center gap-1 text-sm text-accent"
-          onClick={() => api.openExternal('https://developer.riotgames.com/')}
-        >
-          Get a key at developer.riotgames.com <ExternalLink size={13} />
-        </button>
-        <Field label="Region (server)">
-          <select className="input" value={settings.platform} onChange={(event) => save({ platform: event.target.value as Platform })}>
-            {Object.entries(PLATFORMS).map(([id, info]) => (
-              <option key={id} value={id}>
-                {info.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Language of game data (champion, item & augment names)">
-          <select className="input" value={settings.language} onChange={(event) => save({ language: event.target.value })}>
-            {LANGUAGES.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </Group>
-
-      <Group title="Appearance">
-        <Field label="Background">
-          <div className="flex rounded-xl border border-line bg-bg-2 p-1">
-            {(
-              [
-                ['animated', 'Flowing'],
-                ['calm', 'Calm'],
-                ['static', 'Still']
-              ] as const
-            ).map(([option, label]) => (
-              <button
-                key={option}
-                onClick={() => save({ ui: { ...settings.ui, background: option } })}
-                className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.ui.background === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <p className="pt-1 text-xs text-muted">
-          While a game is running the background automatically slows down, so it never competes with League for your graphics card.
-        </p>
-      </Group>
-
-      <Group title="In-game overlay (ARAM: Mayhem)">
-        <p className="mb-2 text-sm text-muted">
-          Frames the augment cards by tier right in the game. It only looks at the screen while an augment is waiting to be picked (level 1,
-          7, 11, 15) and only while the choice can open – when you are dead, at the start of the game, right after respawning or shopping –
-          and disappears as soon as you have picked one. No screenshots are taken while you are fighting. League must run in{' '}
-          <b className="text-text">Borderless</b> mode – exclusive fullscreen cannot be overlaid, and in a window the cards are not where
-          the overlay expects them. Any resolution, aspect ratio (16:9, 16:10, 21:9) and Windows scaling works.
-        </p>
-        <Toggle
-          label="Enable overlay"
-          value={settings.overlay.enabled}
-          onChange={(value) => save({ overlay: { ...settings.overlay, enabled: value } })}
-        />
-        <Toggle
-          label="Show the overlay in screen shares and recordings (Discord, OBS)"
-          value={settings.overlay.showInCapture}
-          onChange={(value) => save({ overlay: { ...settings.overlay, showInCapture: value } })}
-        />
-        <Toggle
-          label="Loading screen: win rates of all players (Space shows / hides)"
-          value={settings.overlay.loadingScreen}
-          onChange={(value) => save({ overlay: { ...settings.overlay, loadingScreen: value } })}
-        />
-        <Toggle
-          label="Frame the offered augment cards directly in the game (screen recognition)"
-          value={settings.overlay.cardFrames}
-          onChange={(value) => save({ overlay: { ...settings.overlay, cardFrames: value } })}
-        />
-        <Field label="Frame animation">
-          <div className="flex rounded-xl border border-line bg-bg-2 p-1">
-            {(
-              [
-                ['smooth', 'Smooth (30 fps)'],
-                ['low', 'Light (15 fps)'],
-                ['off', 'Static']
-              ] as const
-            ).map(([option, label]) => (
-              <button
-                key={option}
-                onClick={() => save({ overlay: { ...settings.overlay, animation: option } })}
-                className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.overlay.animation === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <Field label="Hotkey: look for the augment cards now">
-          <HotkeyInput value={settings.overlay.hotkey} onChange={(hotkey) => void save({ overlay: { ...settings.overlay, hotkey } })} />
-        </Field>
-        <div className="pt-3">
-          <button className="btn btn-ghost" onClick={() => api.overlayPreview(previewChampion())}>
-            <MonitorPlay size={15} /> Preview overlay (20 s)
+          {saving && apiKey && (
+            <p className="mt-2 text-sm text-muted">Testing the key … a freshly generated key can take Riot a few seconds to activate.</p>
+          )}
+          {!saving && keyStatus && <p className={`mt-2 text-sm ${keyStatus.ok ? 'text-win' : 'text-loss'}`}>{keyStatus.message}</p>}
+          <button
+            className="mt-3 inline-flex items-center gap-1 text-sm text-accent"
+            onClick={() => api.openExternal('https://developer.riotgames.com/')}
+          >
+            Get a key at developer.riotgames.com <ExternalLink size={13} />
           </button>
-        </div>
-        {!isDemo && <OverlayDiagnosticsPanel />}
-      </Group>
+          <Field label="Region (server)">
+            <select className="input" value={settings.platform} onChange={(event) => save({ platform: event.target.value as Platform })}>
+              {Object.entries(PLATFORMS).map(([id, info]) => (
+                <option key={id} value={id}>
+                  {info.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Language of game data (champion, item & augment names)">
+            <select className="input" value={settings.language} onChange={(event) => save({ language: event.target.value })}>
+              {LANGUAGES.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </Group>
 
-      <Group title="Minimap timers (ARAM)">
-        <p className="mb-2 text-sm text-muted">
-          Health relic respawns (the game only counts down the first spawn) and inhibitor respawns, right on the minimap and on the Live
-          page. Inhibitors come from the game's live data; relics are recognised by looking at the four relic pads on the minimap once per
-          second.
-        </p>
-        <Toggle
-          label="Show minimap timers"
-          value={settings.minimap.enabled}
-          onChange={(value) => save({ minimap: { ...settings.minimap, enabled: value } })}
-        />
-        <Toggle
-          label="Inhibitor respawn timers"
-          value={settings.minimap.inhibitors}
-          onChange={(value) => save({ minimap: { ...settings.minimap, inhibitors: value } })}
-        />
-        <Toggle
-          label="Health relic timers"
-          value={settings.minimap.relics}
-          onChange={(value) => save({ minimap: { ...settings.minimap, relics: value } })}
-        />
-        <Field label={`Minimap size (match the in-game "Minimap scale") – ${Math.round(settings.minimap.scale * 100)} %`}>
-          <input
-            type="range"
-            min={0.6}
-            max={1.6}
-            step={0.02}
-            className="w-56 accent-[var(--color-accent)]"
-            defaultValue={settings.minimap.scale}
-            onMouseUp={(event) => save({ minimap: { ...settings.minimap, scale: Number((event.target as HTMLInputElement).value) } })}
-            onKeyUp={(event) => save({ minimap: { ...settings.minimap, scale: Number((event.target as HTMLInputElement).value) } })}
-          />
-        </Field>
-        <p className="pt-2 text-xs text-muted">
-          "Preview overlay" above also shows example timers, so you can check they sit on the inhibitors.
-        </p>
-      </Group>
-
-      <Group title="League client">
-        <Toggle
-          label="Import runes automatically"
-          value={settings.client.autoImportRunes}
-          onChange={(value) => save({ client: { ...settings.client, autoImportRunes: value } })}
-        />
-        <Toggle
-          label="Import item set automatically"
-          value={settings.client.autoImportItems}
-          onChange={(value) => save({ client: { ...settings.client, autoImportItems: value } })}
-        />
-        <Toggle
-          label="Set summoner spells automatically"
-          value={settings.client.autoImportSpells}
-          onChange={(value) => save({ client: { ...settings.client, autoImportSpells: value } })}
-        />
-        <Field label="Flash on key">
-          <div className="flex rounded-xl border border-line bg-bg-2 p-1">
-            {(['D', 'F'] as const).map((flashKey) => (
-              <button
-                key={flashKey}
-                onClick={() => save({ client: { ...settings.client, flashOn: flashKey } })}
-                className={`rounded-lg px-4 py-1 text-sm font-bold ${settings.client.flashOn === flashKey ? 'bg-panel-2 text-accent' : 'text-muted'}`}
-              >
-                {flashKey}
-              </button>
-            ))}
-          </div>
-        </Field>
-        <Toggle
-          label="Auto-accept match"
-          value={settings.client.autoAccept}
-          onChange={(value) => save({ client: { ...settings.client, autoAccept: value } })}
-        />
-        {settings.client.autoAccept && (
-          <Field label="Accept after">
+        <Group title="Appearance">
+          <Field label="Background">
             <div className="flex rounded-xl border border-line bg-bg-2 p-1">
               {(
                 [
-                  ['human', 'Random 2–6 s'],
-                  ['slow', 'Random 4–8 s'],
-                  ['instant', 'Instantly']
+                  ['animated', 'Drifting'],
+                  ['calm', 'Calm'],
+                  ['static', 'Still']
                 ] as const
               ).map(([option, label]) => (
                 <button
                   key={option}
-                  onClick={() => save({ client: { ...settings.client, acceptDelay: option } })}
-                  className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.client.acceptDelay === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
+                  onClick={() => save({ ui: { ...settings.ui, background: option } })}
+                  className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.ui.background === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
           </Field>
-        )}
-        <Field label="Install folder (optional)">
-          <input
-            className="input w-80"
-            placeholder="C:\Riot Games\League of Legends"
-            defaultValue={settings.leaguePath}
-            onBlur={(event) => save({ leaguePath: event.target.value.trim() })}
+          <p className="pt-1 text-xs text-muted">
+            While a game is running the background automatically slows down, so it never competes with League for your graphics card.
+          </p>
+        </Group>
+
+        <Group title="In-game overlay (ARAM: Mayhem)">
+          <p className="mb-2 text-sm text-muted">
+            Frames the augment cards by tier right in the game. It only looks at the screen while an augment is waiting to be picked (level 1,
+            7, 11, 15) and only while the choice can open – when you are dead, at the start of the game, right after respawning or shopping –
+            and disappears as soon as you have picked one. No screenshots are taken while you are fighting. League must run in{' '}
+            <b className="text-text">Borderless</b> mode – exclusive fullscreen cannot be overlaid, and in a window the cards are not where
+            the overlay expects them. Any resolution, aspect ratio (16:9, 16:10, 21:9) and Windows scaling works.
+          </p>
+          <Toggle
+            label="Enable overlay"
+            value={settings.overlay.enabled}
+            onChange={(value) => save({ overlay: { ...settings.overlay, enabled: value } })}
           />
-        </Field>
-      </Group>
-
-      <Group title="Discord">
-        <DiscordSettings settings={settings} save={save} refresh={async () => setSettings(await api.getSettings())} />
-      </Group>
-
-      <Group title="Clips">
-        <ClipsSettings settings={settings} save={save} />
-      </Group>
-
-      <Group title="Crawler">
-        <Field label="Player pool">
-          <div className="flex gap-2">
-            {(['CHALLENGER', 'GRANDMASTER', 'MASTER'] as SeedTier[]).map((tier) => {
-              const on = settings.crawler.seedTiers.includes(tier)
-              return (
+          <Toggle
+            label="Show the overlay in screen shares and recordings (Discord, OBS)"
+            value={settings.overlay.showInCapture}
+            onChange={(value) => save({ overlay: { ...settings.overlay, showInCapture: value } })}
+          />
+          <Toggle
+            label="Loading screen: win rates of all players (Space shows / hides)"
+            value={settings.overlay.loadingScreen}
+            onChange={(value) => save({ overlay: { ...settings.overlay, loadingScreen: value } })}
+          />
+          <Toggle
+            label="Frame the offered augment cards directly in the game (screen recognition)"
+            value={settings.overlay.cardFrames}
+            onChange={(value) => save({ overlay: { ...settings.overlay, cardFrames: value } })}
+          />
+          <Field label="Frame animation">
+            <div className="flex rounded-xl border border-line bg-bg-2 p-1">
+              {(
+                [
+                  ['smooth', 'Smooth (30 fps)'],
+                  ['low', 'Light (15 fps)'],
+                  ['off', 'Static']
+                ] as const
+              ).map(([option, label]) => (
                 <button
-                  key={tier}
-                  onClick={() =>
-                    save({
-                      crawler: {
-                        ...settings.crawler,
-                        seedTiers: on
-                          ? settings.crawler.seedTiers.filter((selected) => selected !== tier)
-                          : [...settings.crawler.seedTiers, tier]
-                      }
-                    })
-                  }
-                  className={`rounded-lg border px-3 py-1 text-xs font-semibold ${on ? 'border-accent/50 bg-accent/10 text-accent' : 'border-line text-muted'}`}
+                  key={option}
+                  onClick={() => save({ overlay: { ...settings.overlay, animation: option } })}
+                  className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.overlay.animation === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
                 >
-                  {tier.charAt(0) + tier.slice(1).toLowerCase()}
+                  {label}
                 </button>
-              )
-            })}
+              ))}
+            </div>
+          </Field>
+          <Field label="Hotkey: look for the augment cards now">
+            <HotkeyInput value={settings.overlay.hotkey} onChange={(hotkey) => void save({ overlay: { ...settings.overlay, hotkey } })} />
+          </Field>
+          <div className="pt-3">
+            <button className="btn btn-ghost" onClick={() => api.overlayPreview(previewChampion())}>
+              <MonitorPlay size={15} /> Preview overlay (20 s)
+            </button>
           </div>
-        </Field>
-        <Field label="Additional regions">
-          <div className="flex max-w-md flex-wrap justify-end gap-1.5">
-            {(Object.keys(PLATFORMS) as Platform[])
-              .filter((platform) => platform !== settings.platform)
-              .map((platform) => {
-                const on = settings.crawler.extraPlatforms.includes(platform)
+          {!isDemo && <OverlayDiagnosticsPanel />}
+        </Group>
+
+        <Group title="Minimap timers (ARAM)">
+          <p className="mb-2 text-sm text-muted">
+            Health relic respawns (the game only counts down the first spawn) and inhibitor respawns, right on the minimap and on the Live
+            page. Inhibitors come from the game's live data; relics are recognised by looking at the four relic pads on the minimap once per
+            second.
+          </p>
+          <Toggle
+            label="Show minimap timers"
+            value={settings.minimap.enabled}
+            onChange={(value) => save({ minimap: { ...settings.minimap, enabled: value } })}
+          />
+          <Toggle
+            label="Inhibitor respawn timers"
+            value={settings.minimap.inhibitors}
+            onChange={(value) => save({ minimap: { ...settings.minimap, inhibitors: value } })}
+          />
+          <Toggle
+            label="Health relic timers"
+            value={settings.minimap.relics}
+            onChange={(value) => save({ minimap: { ...settings.minimap, relics: value } })}
+          />
+          <Field label={`Minimap size (match the in-game "Minimap scale") – ${Math.round(settings.minimap.scale * 100)} %`}>
+            <input
+              type="range"
+              min={0.6}
+              max={1.6}
+              step={0.02}
+              className="w-56 accent-[var(--color-accent)]"
+              defaultValue={settings.minimap.scale}
+              onMouseUp={(event) => save({ minimap: { ...settings.minimap, scale: Number((event.target as HTMLInputElement).value) } })}
+              onKeyUp={(event) => save({ minimap: { ...settings.minimap, scale: Number((event.target as HTMLInputElement).value) } })}
+            />
+          </Field>
+          <p className="pt-2 text-xs text-muted">
+            "Preview overlay" above also shows example timers, so you can check they sit on the inhibitors.
+          </p>
+        </Group>
+
+        <Group title="League client">
+          <Toggle
+            label="Import runes automatically"
+            value={settings.client.autoImportRunes}
+            onChange={(value) => save({ client: { ...settings.client, autoImportRunes: value } })}
+          />
+          <Toggle
+            label="Import item set automatically"
+            value={settings.client.autoImportItems}
+            onChange={(value) => save({ client: { ...settings.client, autoImportItems: value } })}
+          />
+          <Toggle
+            label="Set summoner spells automatically"
+            value={settings.client.autoImportSpells}
+            onChange={(value) => save({ client: { ...settings.client, autoImportSpells: value } })}
+          />
+          <Field label="Flash on key">
+            <div className="flex rounded-xl border border-line bg-bg-2 p-1">
+              {(['D', 'F'] as const).map((flashKey) => (
+                <button
+                  key={flashKey}
+                  onClick={() => save({ client: { ...settings.client, flashOn: flashKey } })}
+                  className={`rounded-lg px-4 py-1 text-sm font-bold ${settings.client.flashOn === flashKey ? 'bg-panel-2 text-accent' : 'text-muted'}`}
+                >
+                  {flashKey}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Toggle
+            label="Auto-accept match"
+            value={settings.client.autoAccept}
+            onChange={(value) => save({ client: { ...settings.client, autoAccept: value } })}
+          />
+          {settings.client.autoAccept && (
+            <Field label="Accept after">
+              <div className="flex rounded-xl border border-line bg-bg-2 p-1">
+                {(
+                  [
+                    ['human', 'Random 2–6 s'],
+                    ['slow', 'Random 4–8 s'],
+                    ['instant', 'Instantly']
+                  ] as const
+                ).map(([option, label]) => (
+                  <button
+                    key={option}
+                    onClick={() => save({ client: { ...settings.client, acceptDelay: option } })}
+                    className={`rounded-lg px-3 py-1 text-xs font-bold ${settings.client.acceptDelay === option ? 'bg-panel-2 text-accent' : 'text-muted'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </Field>
+          )}
+          <Field label="Install folder (optional)">
+            <input
+              className="input w-80"
+              placeholder="C:\Riot Games\League of Legends"
+              defaultValue={settings.leaguePath}
+              onBlur={(event) => save({ leaguePath: event.target.value.trim() })}
+            />
+          </Field>
+        </Group>
+
+        <Group title="Discord">
+          <DiscordSettings settings={settings} save={save} refresh={async () => setSettings(await api.getSettings())} />
+        </Group>
+
+        <Group title="Clips">
+          <ClipsSettings settings={settings} save={save} />
+        </Group>
+
+        <Group title="Crawler">
+          <Field label="Player pool">
+            <div className="flex gap-2">
+              {(['CHALLENGER', 'GRANDMASTER', 'MASTER'] as SeedTier[]).map((tier) => {
+                const on = settings.crawler.seedTiers.includes(tier)
                 return (
                   <button
-                    key={platform}
+                    key={tier}
                     onClick={() =>
                       save({
                         crawler: {
                           ...settings.crawler,
-                          extraPlatforms: on
-                            ? settings.crawler.extraPlatforms.filter((selected) => selected !== platform)
-                            : [...settings.crawler.extraPlatforms, platform]
+                          seedTiers: on
+                            ? settings.crawler.seedTiers.filter((selected) => selected !== tier)
+                            : [...settings.crawler.seedTiers, tier]
                         }
                       })
                     }
-                    className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${on ? 'border-accent/50 bg-accent/10 text-accent' : 'border-line text-muted'}`}
+                    className={`rounded-lg border px-3 py-1 text-xs font-semibold ${on ? 'border-accent/50 bg-accent/10 text-accent' : 'border-line text-muted'}`}
                   >
-                    {PLATFORMS[platform].label}
+                    {tier.charAt(0) + tier.slice(1).toLowerCase()}
                   </button>
                 )
               })}
-          </div>
-        </Field>
-        <NumberField
-          label="Max. new matches per run"
-          value={settings.crawler.maxMatchesPerRun}
-          min={50}
-          max={100000}
-          onChange={(value) => save({ crawler: { ...settings.crawler, maxMatchesPerRun: value } })}
-        />
-        <NumberField
-          label="Matches per player"
-          value={settings.crawler.matchesPerPlayer}
-          min={1}
-          max={100}
-          onChange={(value) => save({ crawler: { ...settings.crawler, matchesPerPlayer: value } })}
-        />
-        <NumberField
-          label="Min. games for the tier list"
-          value={settings.crawler.minGamesForTierList}
-          min={1}
-          max={5000}
-          onChange={(value) => save({ crawler: { ...settings.crawler, minGamesForTierList: value } })}
-        />
-      </Group>
+            </div>
+          </Field>
+          <Field label="Additional regions">
+            <div className="flex max-w-md flex-wrap justify-end gap-1.5">
+              {(Object.keys(PLATFORMS) as Platform[])
+                .filter((platform) => platform !== settings.platform)
+                .map((platform) => {
+                  const on = settings.crawler.extraPlatforms.includes(platform)
+                  return (
+                    <button
+                      key={platform}
+                      onClick={() =>
+                        save({
+                          crawler: {
+                            ...settings.crawler,
+                            extraPlatforms: on
+                              ? settings.crawler.extraPlatforms.filter((selected) => selected !== platform)
+                              : [...settings.crawler.extraPlatforms, platform]
+                          }
+                        })
+                      }
+                      className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${on ? 'border-accent/50 bg-accent/10 text-accent' : 'border-line text-muted'}`}
+                    >
+                      {PLATFORMS[platform].label}
+                    </button>
+                  )
+                })}
+            </div>
+          </Field>
+          <NumberField
+            label="Max. new matches per run"
+            value={settings.crawler.maxMatchesPerRun}
+            min={50}
+            max={100000}
+            onChange={(value) => save({ crawler: { ...settings.crawler, maxMatchesPerRun: value } })}
+          />
+          <NumberField
+            label="Matches per player"
+            value={settings.crawler.matchesPerPlayer}
+            min={1}
+            max={100}
+            onChange={(value) => save({ crawler: { ...settings.crawler, matchesPerPlayer: value } })}
+          />
+          <NumberField
+            label="Min. games for the tier list"
+            value={settings.crawler.minGamesForTierList}
+            min={1}
+            max={5000}
+            onChange={(value) => save({ crawler: { ...settings.crawler, minGamesForTierList: value } })}
+          />
+        </Group>
 
-      <Group title="Updates">
-        <UpdateRow info={info} />
-      </Group>
+        <Group title="Updates">
+          <UpdateRow info={info} />
+        </Group>
 
-      <p className="mt-8 text-xs leading-relaxed text-muted">
-        ratioAI {isDemo ? '(web demo)' : ''} isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
-        officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or
-        registered trademarks of Riot Games, Inc.
-      </p>
+        <p className="mt-8 text-xs leading-relaxed text-muted">
+          ratioAI {isDemo ? '(web demo)' : ''} isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone
+          officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or
+          registered trademarks of Riot Games, Inc.
+        </p>
+      </div>
     </div>
   )
 }
@@ -680,15 +682,7 @@ function ClipsSettings({ settings, save }: { settings: SettingsT; save: (patch: 
         </SetupLine>
       </div>
 
-      <Field label="Mode">
-        <select className="input w-56" value={recorder.mode} onChange={(event) => set({ mode: event.target.value as RecorderSettings['mode'] })}>
-          <option value="replay">Instant replay (last seconds)</option>
-          <option value="session">Whole game</option>
-        </select>
-      </Field>
-      {recorder.mode === 'replay' && (
-        <NumberField label="Replay length (seconds)" value={recorder.replaySeconds} min={10} max={300} onChange={(replaySeconds) => set({ replaySeconds })} />
-      )}
+      <NumberField label="Replay length (seconds)" value={recorder.replaySeconds} min={10} max={300} onChange={(replaySeconds) => set({ replaySeconds })} />
       <Field label="Quality">
         <select className="input w-56" value={recorder.quality} onChange={(event) => set({ quality: event.target.value as RecorderSettings['quality'] })}>
           {Object.values(QUALITY_PROFILES).map((profile) => (
@@ -809,15 +803,6 @@ function ClipsSettings({ settings, save }: { settings: SettingsT; save: (patch: 
         </div>
       </Field>
       <NumberField label="Storage limit (GB)" value={recorder.storage.maxGb} min={2} max={2000} onChange={(maxGb) => set({ storage: { ...recorder.storage, maxGb } })} />
-      {recorder.mode === 'session' && (
-        <NumberField
-          label="Delete whole-game recordings after (days)"
-          value={recorder.storage.keepSessionsDays}
-          min={1}
-          max={365}
-          onChange={(keepSessionsDays) => set({ storage: { ...recorder.storage, keepSessionsDays } })}
-        />
-      )}
       <Toggle label="Click sound when a clip was saved" value={recorder.clipSound} onChange={(clipSound) => set({ clipSound })} />
       <p className="pt-3 text-xs leading-relaxed text-muted">
         <Clapperboard size={12} className="mr-1 inline" />
@@ -866,7 +851,7 @@ function UpdateRow({ info }: { info: { version: string; update: UpdateState } | 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="panel mb-5 p-6">
-      <h2 className="mb-4 text-sm font-bold tracking-wide text-muted uppercase">{title}</h2>
+      <h2 className="mb-4 text-sm font-bold text-muted">{title}</h2>
       <div className="space-y-1">{children}</div>
     </section>
   )
@@ -932,10 +917,10 @@ function HotkeyInput({ value, onChange }: { value: string; onChange: (accelerato
           event.currentTarget.blur()
         }}
       />
-      {recording && <span className="text-[11px] text-muted">Letters and digits need Ctrl or Alt · Backspace = off</span>}
-      {broken && !recording && <span className="text-[11px] text-loss">“{value}” is not a key combination – set it again</span>}
+      {recording && <span className="text-xs text-muted">Letters and digits need Ctrl or Alt · Backspace = off</span>}
+      {broken && !recording && <span className="text-xs text-loss">“{value}” is not a key combination – set it again</span>}
       {taken && !broken && !recording && (
-        <span className="max-w-56 text-right text-[11px] text-gold">Windows refused this key – another program is using it. Pick another one.</span>
+        <span className="max-w-56 text-right text-xs text-gold">Windows refused this key – another program is using it. Pick another one.</span>
       )}
     </span>
   )

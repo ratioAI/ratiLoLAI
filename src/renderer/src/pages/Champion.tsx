@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ChevronRight, Download, Loader2, Sparkles, Swords } from 'lucide-react'
+import { ChevronRight, Dices, Download, Loader2, Swords } from 'lucide-react'
 import type { ChampionBuild, ImportResult, Matchup, Option, RunePage, StatRole } from '@shared/types'
 import { ROLE_LABELS } from '@shared/types'
 import { api } from '@/lib/api'
 import { duration, num, pct, wrColor } from '@/lib/format'
 import { useApp, useAsync } from '@/lib/store'
 import { ChampIcon, ItemIcon, RoleIcon, RuneIcon, SpellIcon, TierBadge } from '@/components/icons'
+import { Term } from '@/components/Help'
 import { EmptyState, LoadFailed, Spinner } from '@/components/Layout'
 import { NoDataHint } from './NoDataHint'
 import { MayhemChampionPanel } from '@/components/mayhem'
@@ -63,7 +64,7 @@ export function ChampionPage() {
           <ChampIcon id={championId} size={84} className="rounded-2xl ring-2 ring-line" tooltip={false} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-extrabold tracking-tight">{champion.name}</h1>
+              <h1 className="text-3xl font-bold tracking-tight">{champion.name}</h1>
               {build && <TierBadge tier={build.tier} size="lg" />}
             </div>
             <p className="text-sm text-muted capitalize">{champion.title}</p>
@@ -88,9 +89,9 @@ export function ChampionPage() {
           </div>
           {build && (
             <div className="flex gap-6">
-              <Stat label="Win rate" value={pct(build.winRate, 2)} color={wrColor(build.winRate)} />
-              <Stat label="Pick rate" value={pct(build.pickRate)} />
-              {!aram && <Stat label="Ban rate" value={pct(build.banRate)} />}
+              <Stat label={<Term term="winRate">Win rate</Term>} value={pct(build.winRate, 2)} color={wrColor(build.winRate)} />
+              <Stat label={<Term term="pickRate">Pick rate</Term>} value={pct(build.pickRate)} />
+              {!aram && <Stat label={<Term term="banRate">Ban rate</Term>} value={pct(build.banRate)} />}
               <Stat label="Games" value={num(build.games)} />
               <Stat label="Avg. length" value={duration(build.avgDuration)} />
             </div>
@@ -227,7 +228,7 @@ export function ChampionPage() {
           </Card>
 
           {aram && (
-            <Card title="ARAM: Mayhem – Augments" icon={<Sparkles size={15} className="text-gold" />} className="lg:col-span-2">
+            <Card title="ARAM: Mayhem – Augments" icon={<Dices size={15} className="text-gold" />} className="lg:col-span-2">
               <MayhemChampionPanel championId={championId} />
             </Card>
           )}
@@ -335,7 +336,7 @@ const SKILL_COLORS: Record<string, string> = { Q: '#4ea3ff', W: '#3dd68c', E: '#
 function SkillKey({ k, big = false }: { k: string; big?: boolean }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-md font-extrabold ${big ? 'h-9 w-9 text-base' : 'h-6 w-6 text-[11px]'}`}
+      className={`inline-flex items-center justify-center rounded-md font-bold ${big ? 'h-9 w-9 text-base' : 'h-6 w-6 text-xs'}`}
       style={{ color: SKILL_COLORS[k], background: `color-mix(in srgb, ${SKILL_COLORS[k]} 15%, transparent)` }}
     >
       {k}
@@ -346,7 +347,7 @@ function SkillKey({ k, big = false }: { k: string; big?: boolean }) {
 function SkillPath({ path }: { path: string }) {
   return (
     <div className="mt-5 overflow-x-auto">
-      <table className="text-center text-[11px]">
+      <table className="text-center text-xs">
         <tbody>
           {['Q', 'W', 'E', 'R'].map((skill) => (
             <tr key={skill}>
@@ -406,7 +407,7 @@ function MatchupList({ list }: { list: Matchup[] }) {
 function Card({ title, icon, children, className = '' }: { title: string; icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={`panel p-5 ${className}`}>
-      <h2 className="mb-4 flex items-center gap-2 text-sm font-bold tracking-wide text-muted uppercase">
+      <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-muted">
         {icon}
         {title}
       </h2>
@@ -456,13 +457,13 @@ function OptionStats({ o, vertical = false }: { o: Option<unknown>; vertical?: b
   )
 }
 
-function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+function Stat({ label, value, color }: { label: ReactNode; value: string; color?: string }) {
   return (
     <div className="text-center">
-      <div className="text-lg font-extrabold tabular-nums" style={{ color }}>
+      <div className="text-lg font-bold tabular-nums" style={{ color }}>
         {value}
       </div>
-      <div className="text-[11px] text-muted">{label}</div>
+      <div className="text-xs text-muted">{label}</div>
     </div>
   )
 }

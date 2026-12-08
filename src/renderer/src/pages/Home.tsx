@@ -33,15 +33,12 @@ export function Home() {
         {client.summoner && data ? (
           <GameImage src={img.profileIcon(data, client.summoner.profileIconId)} size={56} alt="icon" rounded="rounded-2xl" />
         ) : null}
-        <div>
-          <h1 className="font-display text-[28px] leading-tight font-extrabold tracking-tight">
-            <span className="iridescent-text">{client.summoner ? `Welcome back, ${client.summoner.gameName}` : 'Welcome to ratioAI'}</span>
-          </h1>
-          <p className="text-sm text-muted">No ads. Your data. Your crawler.</p>
-        </div>
+        <h1 className="font-display text-[30px] leading-tight font-semibold">
+          <span className="title-text">{client.summoner ? `Welcome back, ${client.summoner.gameName}` : 'Welcome to ratioAI'}</span>
+        </h1>
       </div>
 
-      <div className="stagger mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="panel mb-6 grid grid-cols-1 divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
         <StatusCard
           icon={<MonitorSmartphone size={18} />}
           title="League Client"
@@ -62,7 +59,7 @@ export function Home() {
             `Updated ${timeAgo(patchInfo.updatedAt)}`
           ) : (
             <Link to="/data" className="text-accent">
-              Start crawler →
+              Start the crawler
             </Link>
           )}
         </StatusCard>
@@ -100,7 +97,7 @@ export function Home() {
 
       {mode === 'aram' ? (
         <>
-          <h2 className="mb-3 text-sm font-bold tracking-wide text-muted uppercase">Strongest ARAM champions</h2>
+          <h2 className="mb-3 text-sm font-bold text-muted">Strongest ARAM champions</h2>
           <div className="panel grid grid-cols-2 gap-2 p-4 sm:grid-cols-3 lg:grid-cols-5">
             {(tiers ?? [])
               .slice()
@@ -115,7 +112,7 @@ export function Home() {
                   <ChampIcon id={entry.championId} size={32} tooltip={false} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-semibold">{data?.champions[entry.championId]?.name}</div>
-                    <div className="text-[11px]" style={{ color: wrColor(entry.winRate) }}>
+                    <div className="text-xs" style={{ color: wrColor(entry.winRate) }}>
                       {pct(entry.winRate)} WR
                     </div>
                   </div>
@@ -127,7 +124,7 @@ export function Home() {
         </>
       ) : (
         <>
-          <h2 className="mb-3 text-sm font-bold tracking-wide text-muted uppercase">Meta picks per role</h2>
+          <h2 className="mb-3 text-sm font-bold text-muted">Meta picks per role</h2>
           <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {ROLES.map((role) => {
               const topPicks = (tiers ?? [])
@@ -150,7 +147,7 @@ export function Home() {
                           <ChampIcon id={entry.championId} size={32} tooltip={false} />
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-semibold">{data?.champions[entry.championId]?.name}</div>
-                            <div className="text-[11px]" style={{ color: wrColor(entry.winRate) }}>
+                            <div className="text-xs" style={{ color: wrColor(entry.winRate) }}>
                               {pct(entry.winRate)} WR
                             </div>
                           </div>
@@ -185,9 +182,9 @@ function StatusCard({
   children: React.ReactNode
 }) {
   return (
-    <div className="panel p-5">
-      <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-muted">
-        <span className={ok ? 'text-accent' : 'text-loss'}>{icon}</span>
+    <div className="px-5 py-4">
+      <div className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-muted">
+        <span className={ok ? 'text-muted' : 'text-loss'}>{icon}</span>
         {title}
       </div>
       <div className="text-lg font-bold">{value}</div>
