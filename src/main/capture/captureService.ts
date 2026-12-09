@@ -50,7 +50,7 @@ export class CaptureService {
       width: 64,
       height: 64,
       skipTaskbar: true,
-      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: true, backgroundThrottling: false }
+      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
     })
     win.on('closed', () => {
       // (a window replaced after a crash must not clear its successor)
