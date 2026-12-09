@@ -14,13 +14,9 @@ type Stored = EditableSettings & {
 }
 
 /**
- * Bump this to migrate stored settings.
- * 2: the UI switched to English, so game data defaults to en_US.
- * 3: only the card frames are on by default, the tier list panel is opt-in.
- * 4: the tier list panel is gone (its setting is dropped).
- * 5: Discord webhook and hype announcer (1.2).
- * 6: Clips, the gameplay recorder (1.3). New block `recorder`, off by default.
- * 7: the hype announcer is gone (its block `announcer` is dropped); the recorder records the whole PC sound.
+ * Bump this to migrate stored settings (the steps are in the constructor). 2: game data defaults to
+ * en_US; 3 and 4: the tier list panel became opt-in, then went away; 5: Discord webhook and hype
+ * announcer (1.2); 6: the `recorder` block (1.3); 7: `announcer` dropped, the whole PC sound is recorded.
  */
 const SCHEMA = 7
 
@@ -108,8 +104,8 @@ function checkedPatch(patch: Partial<EditableSettings>): Partial<EditableSetting
 }
 
 /**
- * Small JSON settings store. The Riot API key is encrypted with Electron's safeStorage
- * (DPAPI on Windows, Keychain on macOS) and never sent to the renderer.
+ * Small JSON settings store. The Riot API key and the Discord webhook are encrypted with Electron's
+ * safeStorage (DPAPI on Windows, Keychain on macOS) and never sent to the renderer.
  */
 export class SettingsStore {
   private data: Stored

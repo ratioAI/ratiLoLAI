@@ -10,13 +10,13 @@ interface Stored {
   processed: Set<string>
 }
 
-/** Persists aggregated statistics per patch as JSON files in the user data folder. */
 /** A patch becomes part of a file name: only "16.23" may get there, never a path. */
 function checkedPatch(patch: string): string {
   if (typeof patch !== 'string' || !/^\d{1,3}\.\d{1,3}$/.test(patch)) throw new Error(`Not a patch: ${String(patch).slice(0, 40)}`)
   return patch
 }
 
+/** Persists aggregated statistics per patch as JSON files in the user data folder. */
 export class StatsStore {
   private cache = new Map<string, Stored>()
   private dirty = new Set<string>()

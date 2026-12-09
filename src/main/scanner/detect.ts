@@ -342,14 +342,9 @@ export const WINDOWS = { respawn: 12_000, shopping: 15_000, manual: 20_000, intr
  * fountain, so outside of those moments we don't take a screenshot at all.
  */
 export class AugmentSchedule {
-  // We look while dead, during the first 110 s (opening sequence, spawn and first augment), for a while after
-  // respawning, after an inventory change (shopping only works in the fountain), after the overlay
-  // hotkey, and while the cards are on screen.
-  //
-  // Inside those windows we always look and don't try to count picks. The selection can be closed
+  // Inside the windows (see canOpen) we always look and never count picks: the selection can be closed
   // and reopened (leaving the fountain, the toggle button), and a miscounted pick used to switch
-  // recognition off for the rest of the game. `pending` (augment level reached, cards not seen yet)
-  // only makes us look more often and shows the "augment ready" pill.
+  // recognition off for the rest of the game. `pending` only makes us look more often.
   private level = 0
   private dead = false
   private gameTime = 0

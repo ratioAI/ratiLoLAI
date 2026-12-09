@@ -432,9 +432,8 @@ function updateOverlay(live: LiveGameState | null): void {
     void checkWindowMode()
   }
   minimap.update(playing ? live : null, aram, nowMayhem)
-  // the game clock went backwards, so this is a new game: forget the last game's augments
   if (inGame) {
-    // the game clock went backwards, so this is a new game
+    // the game clock went backwards, so this is a new game: forget the last game's augments
     if (live!.gameTime + 5 < ownedGameTime) {
       if (owned.length) setOwned([])
       resetContext()
@@ -529,9 +528,9 @@ function initAutoUpdate(): void {
 
 // --- Statistics helpers ---
 
-/** Tier lists per "mode:patch", valid as long as the stats' updatedAt matches. */
 /** A stats pack is a few megabytes; more than this is not read into memory. */
 const MAX_STATS_PACK_BYTES = 64 * 1024 * 1024
+/** Tier lists per "mode:patch", valid as long as the stats' updatedAt matches. */
 const tierCache = new Map<string, { at: number; list: TierEntry[] }>()
 
 function assertMode(mode: unknown): GameMode {
@@ -701,7 +700,7 @@ function toScope(raw: unknown): HighlightScope {
   throw new Error('Unknown highlight scope.')
 }
 
-/** Montage options from the window: only what is one of the known values counts, the rest comes from the settings. */
+/** Montage options from the window; normalizeMontage keeps only known values, the rest comes from the settings. */
 function toMontage(raw: unknown): Partial<MontageSettings> | undefined {
   return raw && typeof raw === 'object' ? (raw as Partial<MontageSettings>) : undefined
 }

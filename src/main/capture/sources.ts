@@ -1,11 +1,7 @@
 /**
- * Pairs desktopCapturer screen sources with Electron displays.
- *
- * `source.display_id` is the reliable link, but some Windows setups leave it empty. The old fallback
- * (n-th source = n-th display) is a guess: desktopCapturer lists screens in DXGI output order while
- * `screen.getAllDisplays()` uses the monitor enumeration order, and the two differ on many multi-monitor
- * PCs. A wrong pair means we watch the wrong screen and draw the frames on the wrong monitor, so the
- * order is only used when nothing better is left, and only for what the earlier steps couldn't pair.
+ * Pairs desktopCapturer screen sources with Electron displays. `source.display_id` is the reliable
+ * link but some Windows setups leave it empty, and the list order (DXGI outputs vs. monitor
+ * enumeration) differs on many multi-monitor PCs, so pairing by order is only the last resort.
  */
 
 export interface SourceInfo {
