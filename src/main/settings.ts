@@ -88,7 +88,8 @@ function checkedPatch(patch: Partial<EditableSettings>): Partial<EditableSetting
     checked.platform = patch.platform
   }
   if (patch.language !== undefined) {
-    if (typeof patch.language !== 'string' || !LOCALE.test(patch.language)) throw new Error(`Unknown language: ${String(patch.language).slice(0, 40)}`)
+    if (typeof patch.language !== 'string' || !LOCALE.test(patch.language))
+      throw new Error(`Unknown language: ${String(patch.language).slice(0, 40)}`)
     checked.language = patch.language
   }
   if (typeof patch.leaguePath === 'string' && patch.leaguePath.length <= MAX_PATH_LENGTH) checked.leaguePath = patch.leaguePath

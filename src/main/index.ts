@@ -110,7 +110,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 const userData = app.getPath('userData')
 const settings = new SettingsStore(join(userData, 'settings.json'))
 const ddragon = new DataDragon(join(userData, 'ddragon'), settings.get().language)
-const store = new StatsStore(join(userData, 'stats'))
+const statsStore = new StatsStore(join(userData, 'stats'))
 const riot = new RiotClient(() => settings.getApiKey())
 const profiles = new ProfileService(riot)
 const mayhem = new MayhemService(join(userData, 'mayhem.json'), settings.get().language, (message) => diag.log(message))
@@ -538,7 +538,7 @@ function assertMode(mode: unknown): GameMode {
 }
 
 async function statsFor(patch: string, mode: GameMode): Promise<PatchStats> {
-  return (await store.load(patch, mode)).stats
+  return (await statsStore.load(patch, mode)).stats
 }
 
 async function tierList(patch: string, mode: GameMode): Promise<TierEntry[]> {
@@ -552,7 +552,7 @@ async function tierList(patch: string, mode: GameMode): Promise<TierEntry[]> {
 }
 
 async function currentPatch(mode: GameMode): Promise<string> {
-  const known = await store.patches(mode)
+  const known = await statsStore.patches(mode)
   const livePatch = (await ddragon.get().catch(() => null))?.patch
   // prefer the newest patch with data, fall back to the live patch
   return known.find((entry) => entry.matches > 0)?.patch ?? livePatch ?? known[0]?.patch ?? '0.0'
@@ -571,7 +571,7 @@ async function championBuild(
 
 const crawler = new Crawler(
   riot,
-  store,
+  statsStore,
   (status) => emit('crawler', status),
   (patch, mode) => {
     tierCache.delete(`${mode}:${patch}`)
@@ -825,15 +825,15 @@ const RIOT_GAMES_PER_PLAYER = 8
 /** One crawler run for a mode with the current settings; resolves when the run is over. */
 async function startCrawl(mode: GameMode): Promise<void> {
   const current = settings.get()
-  const data = await ddragon.get()
+  const staticData = await ddragon.get()
   await crawler.start({
-    patch: data.patch,
+    patch: staticData.patch,
     mode,
     platforms: [...new Set([current.platform, ...current.crawler.extraPlatforms])],
     seedTiers: current.crawler.seedTiers,
     maxMatches: current.crawler.maxMatchesPerRun,
     matchesPerPlayer: current.crawler.matchesPerPlayer,
-    classify: makeClassifier(data)
+    classify: makeClassifier(staticData)
   })
 }
 
@@ -1133,7 +1133,7 @@ function registerIpc(): void {
     const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  handle('getPatches', (mode: GameMode) => store.patches(assertMode(mode)))
+  handle('getPatches', (mode: GameMode) => statsStore.patches(assertMode(mode)))
   handle('getTierList', (patch: string, mode: GameMode) => tierList(patch, assertMode(mode)))
   handle('getChampionBuild', (patch: string, championId: number, role: StatRole | undefined, mode: GameMode) =>
     championBuild(patch, championId, role, assertMode(mode))
@@ -1145,12 +1145,12 @@ function registerIpc(): void {
   handle('crawlerStatus', () => crawler.getStatus())
   handle('resetStats', async (patch: string, mode: GameMode) => {
     const checkedMode = assertMode(mode)
-    await store.reset(patch, checkedMode)
+    await statsStore.reset(patch, checkedMode)
     tierCache.delete(`${checkedMode}:${patch}`)
     emit('statsUpdated', { patch, mode: checkedMode })
   })
   handle('exportStats', async () => {
-    const pack = buildStatsPack(await store.exportAll(), app.getVersion(), Date.now())
+    const pack = buildStatsPack(await statsStore.exportAll(), app.getVersion(), Date.now())
     if (!pack.entries.length) throw new Error('Nothing to export yet – crawl some games first')
     const options = {
       title: 'Export your stats',
@@ -1175,7 +1175,7 @@ function registerIpc(): void {
     const pack = parseStatsPack(await readFile(result.filePaths[0], 'utf8'))
     // the crawler may have been started while the dialog was open
     if (crawler.getStatus().running) throw new Error('Stop the crawler before importing')
-    const rows = await store.importPack(pack)
+    const rows = await statsStore.importPack(pack)
     for (const row of rows) {
       if (row.decision === 'kept') continue
       tierCache.delete(`${row.mode}:${row.patch}`)

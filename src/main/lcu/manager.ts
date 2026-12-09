@@ -686,8 +686,8 @@ export class LcuManager {
     if (!client) return { errors: ['League client is not connected.'] }
     const build = await this.deps.build(championId, role, mode)
     if (!build) return { errors: ['No data for this champion yet – start the crawler.'] }
-    const data = await this.deps.staticData()
-    const championName = data.champions[championId]?.name ?? String(championId)
+    const staticData = await this.deps.staticData()
+    const championName = staticData.champions[championId]?.name ?? String(championId)
 
     if (what.includes('runes')) {
       try {
@@ -698,7 +698,7 @@ export class LcuManager {
     }
     if (what.includes('items')) {
       try {
-        result.items = await this.importItems(client, build, data)
+        result.items = await this.importItems(client, build, staticData)
       } catch (err) {
         result.errors.push(`Items: ${(err as Error).message}`)
       }
@@ -708,7 +708,7 @@ export class LcuManager {
         const order = orderSpells(build.spells[0]?.value ?? [], this.deps.settings().client.flashOn)
         if (order && this.champSelectState?.active) {
           await client.request('PATCH', '/lol-champ-select/v1/session/my-selection', { spell1Id: order[0], spell2Id: order[1] })
-          result.spells = order.map((id) => data.spells[id]?.name ?? id).join(' + ')
+          result.spells = order.map((id) => staticData.spells[id]?.name ?? id).join(' + ')
         }
       } catch (err) {
         result.errors.push(`Summoner spells: ${(err as Error).message}`)
