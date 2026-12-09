@@ -571,9 +571,9 @@ export function scoreHighlight(candidate: HighlightCandidate): HighlightScore {
     [HIGHLIGHT_WEIGHTS.clutch, clutch],
     [HIGHLIGHT_WEIGHTS.stakes, stakes]
   ]
-  const known_ = weighted.filter(([, value]) => value !== null) as [number, number][]
-  const weight = known_.reduce((sum, [w]) => sum + w, 0)
-  const base = known_.reduce((sum, [w, value]) => sum + w * value, 0) / weight
+  const measured = weighted.filter(([, value]) => value !== null) as [number, number][]
+  const weight = measured.reduce((sum, [w]) => sum + w, 0)
+  const base = measured.reduce((sum, [w, value]) => sum + w * value, 0) / weight
   let score = 100 * (base + (1 - base) * INTENT_LIFT * intent)
   score = Math.max(score, FLOORS[streak] ?? 0)
 

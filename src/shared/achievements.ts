@@ -595,8 +595,8 @@ export function constellationOf(id: string): Constellation {
   }
   // onto the sky: a tangent plane around the patch's direction
   const dir = fibonacciDir(index, ACHIEVEMENTS.length)
-  const helper: Vec3 = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
-  const u = normalize(cross(dir, helper))
+  const notParallel: Vec3 = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const u = normalize(cross(dir, notParallel))
   const v = cross(dir, u)
   const twist = rand() * Math.PI * 2
   const spread = Math.tan(CONSTELLATION_SPREAD)

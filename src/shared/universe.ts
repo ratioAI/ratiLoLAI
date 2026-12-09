@@ -168,8 +168,8 @@ function buildCatalogue(): Galaxy[] {
     if (length(pos) > UNIVERSE_RADIUS * 1.15 || galaxies.some((other) => length(sub(other.pos, pos)) < (other.radius + radius) * 1.6))
       continue
     const normal = randomUnit(rand)
-    const helper: Vec3 = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
-    const axisU = normalize(cross(helper, normal))
+    const notParallel: Vec3 = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+    const axisU = normalize(cross(notParallel, normal))
     const axisV = cross(normal, axisU)
     let name = ''
     do {
