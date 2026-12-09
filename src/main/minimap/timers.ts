@@ -1,11 +1,7 @@
 /**
- * Minimap timers for the Howling Abyss (ARAM / ARAM: Mayhem).
- *
- * Inhibitor timers come straight from the Live Client Data API event feed, no screen capture needed.
- *
- * For health relics the game only shows the countdown to the first spawn. After that, a relic that's
- * up is drawn as a small green cross on the minimap. We check the four pads once per second and start
- * a 92.5 s timer (2.5 s until the heal beam, then 90 s) when a cross disappears.
+ * Minimap timers for the Howling Abyss (ARAM / ARAM: Mayhem). Inhibitors come from the Live Client
+ * Data API event feed; health relics only show as a green cross on the minimap after their first
+ * spawn, so the pads are watched and a timer starts when a cross disappears (RELIC_TIMES).
  */
 import type { MinimapState } from '@shared/types'
 

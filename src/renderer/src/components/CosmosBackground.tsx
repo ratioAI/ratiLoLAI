@@ -7,13 +7,9 @@ import { SPACE_LIB, galaxyUniforms, quadProgram } from './spaceGlsl'
 export { cosmicSeed } from './spaceGlsl'
 
 /*
- * Night sky seen from the surface of a planet, looking up at its own galaxy.
- *
- * The seed decides everything: the kind of galaxy we are in (a band of light in a spiral, a sky
- * full of stars in an elliptical, ...), angle and curve of the galactic band, its colours, dust
- * lanes and nebulae, how close we are to the core (from a faint thin band up to the central black
- * hole filling the sky), distant galaxies, and the planet's mountains and atmosphere. The sky
- * rotates very slowly.
+ * Night sky seen from the surface of a planet, looking up at its own galaxy. The seed decides
+ * everything: the kind of galaxy, its band, colours, dust and nebulae, how close we are to the core,
+ * distant galaxies and the planet's mountains and atmosphere.
  */
 /** The night sky (exported for the shader test of the admin tool). */
 export const NIGHT_SKY_FRAG = `${SPACE_LIB}

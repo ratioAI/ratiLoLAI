@@ -1,28 +1,9 @@
 /**
- * The cutter: turns the picked clips of a game or a month (see @shared/highlights) into a video
- * the way an editor of short videos would.
- *
- *   hook      the climax of the best clip first, two seconds, before anything is explained –
- *             whoever sees the first second stays for the rest
- *   title     smashed in over the first clip with a flash, gone in two seconds
- *   body      every clip as its jump cut: only the seconds around each kill, the dead time
- *             between them is gone. Every other stretch is zoomed in a little, so a cut inside
- *             one fight reads as meant. Between clips a whip, a zoom, a flash or a hard cut,
- *             never the same twice in a row
- *   climax    the best moment in half speed with a slow push-in, a riser before it and a hit
- *             after it; other multikills get a punch-in on the last kill
- *   fail      a death that was nothing but a death: the walk into it, then a freeze frame in
- *             black and white with a line and a sad trombone
- *   captions  one line per clip, large, popping in – what the moment was, with a wink
- *   end card  the last picture stands still, a sign-off, fade to black
- *
- * Sound: the clips' own sound (the game, your friends) is the star. Music is only a sting under
- * the hook and the title and under the end card, quiet, and it gives way whenever a clip is audible;
- * only when no clip has any sound at all does it run through. The finished mix is brought to one
- * loudness, so clips of different games sound alike.
- *
- * Pure and deterministic: the same clips make the same video. `style: 'clean'` leaves out the
- * jokes: jump cuts, fades, plain labels, the slow motion – nothing else.
+ * The cutter: turns the picked clips of a game or a month (see @shared/highlights) into a video the way
+ * an editor of short videos would, with a hook from the best clip, a title, every clip as its jump cut,
+ * the climax in slow motion, fails as a freeze frame, captions and an end card. The clips' own sound is
+ * the star: music only fills the hook, title and end card unless no clip has sound, and the mix is
+ * brought to one loudness. Pure and deterministic; `style: 'clean'` leaves out the jokes.
  */
 import {
   timeline,

@@ -1,12 +1,9 @@
 /**
- * Clips: everything the gameplay recorder decides without touching the system. Which encoder to
- * use, the quality profiles, the FFmpeg arguments of a recording, which segments a clip needs,
- * which moments of a game become clips on their own and what gets deleted when the disk fills up.
- * Pure; the main process (main/recorder) runs FFmpeg and the files.
- *
- * Recording only goes through operating system interfaces: Windows Graphics Capture (FFmpeg's
- * gfxcapture) or Desktop Duplication (ddagrab) for the picture and WASAPI process loopback for the
- * sound. Nothing is injected into the game and its memory is never read.
+ * Clips: everything the gameplay recorder decides without touching the system (encoder, quality
+ * profiles, FFmpeg arguments, the segments of a clip, automatic clips, cleanup); main/recorder runs it.
+ * Recording only goes through operating system interfaces (Windows Graphics Capture or Desktop
+ * Duplication for the picture, WASAPI process loopback for the sound): nothing is injected into the
+ * game and its memory is never read.
  */
 
 // ---------------------------------------------------------------------------

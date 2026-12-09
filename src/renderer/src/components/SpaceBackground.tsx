@@ -5,11 +5,9 @@ import { freshCanvas, gpuName, isSoftwareGpu } from '@/lib/glCanvas'
 import { SPACE_LIB, quadProgram } from './spaceGlsl'
 
 /*
- * Deep space behind every page except the Games pages (those show the night sky of the current
- * planet, see CosmosBackground). Same universe, but seen from out in the void: three layers of
- * stars, a faint band of the home galaxy with dust lanes, and a few far galaxies. It is kept very
- * dark and almost colourless so panels and text on top never fight with it. The only motion is a
- * slow drift of the star field (one screen width takes several minutes).
+ * Deep space behind every page except the Games pages (those show the night sky of the current planet,
+ * see CosmosBackground): the same universe seen from out in the void. It is kept very dark and almost
+ * colourless so panels and text on top never fight with it, and only drifts slowly.
  */
 const FRAG = `${SPACE_LIB}
 uniform vec2 u_res;

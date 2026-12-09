@@ -25,7 +25,7 @@ import type {
 import { toEncounter } from '@shared/encounters'
 import { buildStatsPack, parseStatsPack, statsPackFileName } from '@shared/statsPack'
 import { recapView } from '@shared/recap'
-import { GAME_MODES, PLATFORMS, QUEUE_IDS } from '@shared/types'
+import { GAME_MODES, isPlatform, QUEUE_IDS } from '@shared/types'
 import { buildChampionView, buildTierList } from '@shared/analysis'
 import { Crawler } from './crawler/crawler'
 import { StatsStore } from './crawler/statsStore'
@@ -60,6 +60,7 @@ import {
 } from '@shared/mayhemContext'
 import { AchievementService } from './achievements'
 import { DiscordPoster } from './discord'
+import { isKnownExternalUrl } from './externalLinks'
 import { isDiscordWebhook } from '@shared/discordPayload'
 import { demoGame } from '@shared/demoGame'
 import { ProfileService } from './profile'
@@ -109,7 +110,7 @@ app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
 const userData = app.getPath('userData')
 const settings = new SettingsStore(join(userData, 'settings.json'))
 const ddragon = new DataDragon(join(userData, 'ddragon'), settings.get().language)
-const store = new StatsStore(join(userData, 'stats'))
+const statsStore = new StatsStore(join(userData, 'stats'))
 const riot = new RiotClient(() => settings.getApiKey())
 const profiles = new ProfileService(riot)
 const mayhem = new MayhemService(join(userData, 'mayhem.json'), settings.get().language, (message) => diag.log(message))
@@ -431,9 +432,8 @@ function updateOverlay(live: LiveGameState | null): void {
     void checkWindowMode()
   }
   minimap.update(playing ? live : null, aram, nowMayhem)
-  // the game clock went backwards, so this is a new game: forget the last game's augments
   if (inGame) {
-    // the game clock went backwards, so this is a new game
+    // the game clock went backwards, so this is a new game: forget the last game's augments
     if (live!.gameTime + 5 < ownedGameTime) {
       if (owned.length) setOwned([])
       resetContext()
@@ -528,9 +528,9 @@ function initAutoUpdate(): void {
 
 // --- Statistics helpers ---
 
-/** Tier lists per "mode:patch", valid as long as the stats' updatedAt matches. */
 /** A stats pack is a few megabytes; more than this is not read into memory. */
 const MAX_STATS_PACK_BYTES = 64 * 1024 * 1024
+/** Tier lists per "mode:patch", valid as long as the stats' updatedAt matches. */
 const tierCache = new Map<string, { at: number; list: TierEntry[] }>()
 
 function assertMode(mode: unknown): GameMode {
@@ -538,7 +538,7 @@ function assertMode(mode: unknown): GameMode {
 }
 
 async function statsFor(patch: string, mode: GameMode): Promise<PatchStats> {
-  return (await store.load(patch, mode)).stats
+  return (await statsStore.load(patch, mode)).stats
 }
 
 async function tierList(patch: string, mode: GameMode): Promise<TierEntry[]> {
@@ -552,7 +552,7 @@ async function tierList(patch: string, mode: GameMode): Promise<TierEntry[]> {
 }
 
 async function currentPatch(mode: GameMode): Promise<string> {
-  const known = await store.patches(mode)
+  const known = await statsStore.patches(mode)
   const livePatch = (await ddragon.get().catch(() => null))?.patch
   // prefer the newest patch with data, fall back to the live patch
   return known.find((entry) => entry.matches > 0)?.patch ?? livePatch ?? known[0]?.patch ?? '0.0'
@@ -571,7 +571,7 @@ async function championBuild(
 
 const crawler = new Crawler(
   riot,
-  store,
+  statsStore,
   (status) => emit('crawler', status),
   (patch, mode) => {
     tierCache.delete(`${mode}:${patch}`)
@@ -700,7 +700,7 @@ function toScope(raw: unknown): HighlightScope {
   throw new Error('Unknown highlight scope.')
 }
 
-/** Montage options from the window: only what is one of the known values counts, the rest comes from the settings. */
+/** Montage options from the window; normalizeMontage keeps only known values, the rest comes from the settings. */
 function toMontage(raw: unknown): Partial<MontageSettings> | undefined {
   return raw && typeof raw === 'object' ? (raw as Partial<MontageSettings>) : undefined
 }
@@ -825,15 +825,15 @@ const RIOT_GAMES_PER_PLAYER = 8
 /** One crawler run for a mode with the current settings; resolves when the run is over. */
 async function startCrawl(mode: GameMode): Promise<void> {
   const current = settings.get()
-  const data = await ddragon.get()
+  const staticData = await ddragon.get()
   await crawler.start({
-    patch: data.patch,
+    patch: staticData.patch,
     mode,
     platforms: [...new Set([current.platform, ...current.crawler.extraPlatforms])],
     seedTiers: current.crawler.seedTiers,
     maxMatches: current.crawler.maxMatchesPerRun,
     matchesPerPlayer: current.crawler.matchesPerPlayer,
-    classify: makeClassifier(data)
+    classify: makeClassifier(staticData)
   })
 }
 
@@ -945,9 +945,9 @@ const lcu = new LcuManager({
   }
 })
 
-function assertPlatform(platform: string): Platform {
-  if (!(platform in PLATFORMS)) throw new Error(`Unknown region: ${platform}`)
-  return platform as Platform
+function assertPlatform(platform: unknown): Platform {
+  if (!isPlatform(platform)) throw new Error(`Unknown region: ${String(platform).slice(0, 40)}`)
+  return platform
 }
 
 // --- IPC ---
@@ -1133,7 +1133,7 @@ function registerIpc(): void {
     const result = mainWindow ? await dialog.showOpenDialog(mainWindow, options) : await dialog.showOpenDialog(options)
     return result.canceled ? null : (result.filePaths[0] ?? null)
   })
-  handle('getPatches', (mode: GameMode) => store.patches(assertMode(mode)))
+  handle('getPatches', (mode: GameMode) => statsStore.patches(assertMode(mode)))
   handle('getTierList', (patch: string, mode: GameMode) => tierList(patch, assertMode(mode)))
   handle('getChampionBuild', (patch: string, championId: number, role: StatRole | undefined, mode: GameMode) =>
     championBuild(patch, championId, role, assertMode(mode))
@@ -1145,12 +1145,12 @@ function registerIpc(): void {
   handle('crawlerStatus', () => crawler.getStatus())
   handle('resetStats', async (patch: string, mode: GameMode) => {
     const checkedMode = assertMode(mode)
-    await store.reset(patch, checkedMode)
+    await statsStore.reset(patch, checkedMode)
     tierCache.delete(`${checkedMode}:${patch}`)
     emit('statsUpdated', { patch, mode: checkedMode })
   })
   handle('exportStats', async () => {
-    const pack = buildStatsPack(await store.exportAll(), app.getVersion(), Date.now())
+    const pack = buildStatsPack(await statsStore.exportAll(), app.getVersion(), Date.now())
     if (!pack.entries.length) throw new Error('Nothing to export yet – crawl some games first')
     const options = {
       title: 'Export your stats',
@@ -1175,7 +1175,7 @@ function registerIpc(): void {
     const pack = parseStatsPack(await readFile(result.filePaths[0], 'utf8'))
     // the crawler may have been started while the dialog was open
     if (crawler.getStatus().running) throw new Error('Stop the crawler before importing')
-    const rows = await store.importPack(pack)
+    const rows = await statsStore.importPack(pack)
     for (const row of rows) {
       if (row.decision === 'kept') continue
       tierCache.delete(`${row.mode}:${row.patch}`)
@@ -1269,7 +1269,7 @@ function registerIpc(): void {
   handle('lookupProfile', (riotId: string, platform: string) => profiles.lookup(riotId, assertPlatform(platform)))
   handle('scoutActiveGame', (riotId: string, platform: string) => profiles.scout(riotId, assertPlatform(platform)))
   handle('openExternal', (url: string) => {
-    if (/^https:\/\//.test(url)) return shell.openExternal(url)
+    if (isKnownExternalUrl(url)) return shell.openExternal(url)
     return undefined
   })
 
@@ -1332,12 +1332,6 @@ function createWindow(): void {
     }
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
-  // The window only ever shows the app itself. A file or link dropped on it must not load there:
-  // any page in this window gets the app's whole API (delete clips, change settings).
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const current = mainWindow?.webContents.getURL() ?? ''
-    if (url.split('#')[0] !== current.split('#')[0]) event.preventDefault()
-  })
   mainWindow.webContents.on('render-process-gone', (_event, details) =>
     diag.log(`main window crashed: ${details.reason} (exit code ${details.exitCode})`)
   )
@@ -1350,14 +1344,22 @@ function createWindow(): void {
     capture.destroy()
     if (process.platform !== 'darwin') app.quit()
   })
-  // links open in the default browser, never inside the app
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
 
   loadRenderer(mainWindow)
 }
+
+// Every window (main, overlays, capture page) only ever shows the app itself: any page loaded there
+// gets the app's whole API (delete clips, change settings). Dropped files and links never load, and
+// links open in the default browser.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-navigate', (event, url) => {
+    if (url.split('#')[0] !== contents.getURL().split('#')[0]) event.preventDefault()
+  })
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isKnownExternalUrl(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+})
 
 app.on('second-instance', () => {
   if (mainWindow) {

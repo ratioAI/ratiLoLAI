@@ -1,10 +1,8 @@
 /**
- * The universe ratioAI lives in: a fixed catalogue of galaxies with real 3D positions.
- *
- * The catalogue is built once from a constant seed, so it is the same map on every machine and in
- * every version. Each game is played at one place in it (a star in one galaxy). The flight between
- * two games and the star map both render this catalogue with a perspective camera, so what you fly
- * past is what the map shows.
+ * The universe ratioAI lives in: a fixed catalogue of galaxies with real 3D positions, built from a
+ * constant seed so it is the same map on every machine and in every version. Each game is played at
+ * one star in it, and the flight and the star map render the same catalogue, so what you fly past is
+ * what the map shows.
  */
 
 export type Vec3 = [number, number, number]
@@ -170,8 +168,8 @@ function buildCatalogue(): Galaxy[] {
     if (length(pos) > UNIVERSE_RADIUS * 1.15 || galaxies.some((other) => length(sub(other.pos, pos)) < (other.radius + radius) * 1.6))
       continue
     const normal = randomUnit(rand)
-    const helper: Vec3 = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
-    const axisU = normalize(cross(helper, normal))
+    const notParallel: Vec3 = Math.abs(normal[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+    const axisU = normalize(cross(notParallel, normal))
     const axisV = cross(normal, axisU)
     let name = ''
     do {

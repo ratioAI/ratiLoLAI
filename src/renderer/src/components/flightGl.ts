@@ -27,31 +27,12 @@ import {
 } from './universeGl'
 
 /*
- * GPU side of the flight between two games (the camera path is shared/journey.ts).
- *
- * Every frame the universe is drawn once into a texture with the flight camera. A full-screen lens
- * pass then bends that picture: around the wormhole (and through it, where you see the other
- * side), on the way through its throat, or around the black hole, which is ray-marched along real
- * photon paths with its accretion disk. Light bent so far that it comes from outside the screen is
- * looked up in a cube map of the surroundings. The planet we leave and the one we land on are
- * painted over that (PLANET_FRAG), then bloom, a letterbox, a little vignette and film grain make
- * it look like a film.
- *
- * Everything that isn't the frame itself is made before the first frame: the stars, the cube maps
- * (they don't change during a flight), the pictures for every resolution the film may step down
- * to, and one draw with every program, so the driver has nothing left to do while the film plays.
- * Every frame is then the same small amount of work.
- *
- * While we stand on a planet the planet shader draws exactly the night sky's picture, and the film
- * look is zero on the first and last frames, so the flight begins and ends on what CosmosBackground
- * shows.
- *
- * Rules for these shaders (Direct3D's shader compiler on Windows copies every function call into
- * the shader and unrolls loops; shaders that compile in milliseconds elsewhere have hung it for
- * minutes, until Chromium killed the GPU process):
- *   - sky() is by far the biggest function: at most one call per shader.
- *   - Long loops only in GLSL ES 3.00 with a start the compiler can't know (see BLACKHOLE_LOOP),
- *     and nothing expensive inside them.
+ * GPU side of the flight between two games (the camera path is shared/journey.ts): each frame the
+ * universe is drawn once into a texture, a full-screen lens pass bends it around the wormhole or the
+ * ray-marched black hole, and the planets, bloom and film grain go on top. The film look is zero on the
+ * first and last frames, so the flight begins and ends on what CosmosBackground shows. Direct3D's shader
+ * compiler on Windows inlines every call and unrolls loops, which has hung the GPU for minutes, so sky()
+ * is called at most once per shader and long loops need a start the compiler can't know (BLACKHOLE_LOOP).
  */
 
 // ---- the planets at both ends of the trip ----------------------------------------------------------
@@ -200,13 +181,10 @@ void main(){
 }`
 
 /*
- * Through the throat. Going in, the whole sky of the far side is squeezed into the sphere ahead:
- * what lies straight ahead over there is small in the middle, everything else crowds towards the
- * rim. On the way through that picture opens up, evenly and in one direction only, until it is
- * simply the view out of the far mouth. What streams outwards past us meanwhile is smeared into
- * streaks, with a few bands of stray light swirling in between. For the last stretch the far side
- * is the live picture (u_scene, drawn with the camera we come out with) instead of the cube map,
- * so the first frame outside is the very same picture.
+ * Through the throat: going in, the far side's whole sky is squeezed into the sphere ahead, and on the
+ * way through it opens up evenly until it is simply the view out of the far mouth. For the last stretch
+ * the far side is the live picture (u_scene) instead of the cube map, so the first frame outside is the
+ * very same picture.
  */
 const TRANSIT_FRAG = `${LENS_HEAD}
 uniform float u_tau;      // 0 going in, 1 coming out
@@ -247,12 +225,10 @@ void main(){
 }`
 
 /*
- * The black hole. Within 45 Schwarzschild radii every ray is traced along its real photon path
- * (x'' = -1.5 h^2 x / r^5 in units of rs), crossing the thin accretion disk where it may. Rays that
- * fall below the horizon are black, the others pick up the universe behind in the direction they
- * leave in. Further out the weak bending is added in one go, so the edge of the traced sphere
- * doesn't show. The disk turns faster inside, is brighter and bluer on the side coming at us
- * (Doppler) and dimmer close to the horizon (gravitational redshift).
+ * The black hole: within 45 Schwarzschild radii every ray follows its real photon path
+ * (x'' = -1.5 h^2 x / r^5 in units of rs) and may cross the thin accretion disk, and further out the
+ * weak bending is added in one go, so the edge of the traced sphere doesn't show. The disk is brighter
+ * and bluer on the side coming at us (Doppler) and dimmer near the horizon (gravitational redshift).
  */
 const BLACKHOLE_FRAG = `${LENS_HEAD}
 uniform vec3 u_hole;
@@ -503,10 +479,9 @@ in vec2 p;
 void main(){ gl_Position = vec4(p, 0.0, 1.0); }`
 
 /**
- * The black hole for WebGL2. Its ray loop starts at a uniform (always 0) instead of a constant, so
- * Direct3D's shader compiler on Windows can't unroll the 180 steps. Unrolled, they took it minutes,
- * until Chromium killed the hung GPU process (seen on an RTX 4070 SUPER). GLSL ES 1.00 (WebGL1)
- * only allows constant loop starts, so that version stays as it is.
+ * The black hole for WebGL2: its ray loop starts at a uniform (always 0), so Direct3D's shader compiler
+ * on Windows can't unroll the 180 steps, which took it minutes until Chromium killed the hung GPU
+ * process (RTX 4070 SUPER). GLSL ES 1.00 (WebGL1) only allows constant loop starts, so that one stays.
  */
 const BLACKHOLE_LOOP = 'for (int i = 0; i < 180; i++) {'
 const BLACKHOLE_FRAG_300 = es300(
@@ -625,13 +600,10 @@ export function playableVariant(gl: WebGLRenderingContext, wanted: FlightVariant
 }
 
 /**
- * Compiles every shader of the flight once, in a throwaway context. The browser keeps compiled
- * programs in its cache, so the real flight later starts without a pause (on Windows a large shader
- * can take a second or more to compile the first time). Meant for an idle moment after start-up.
- *
- * One shader at a time, so a shader that hangs or crashes the GPU is known by name (see markBad),
- * and without waiting on the GPU where KHR_parallel_shader_compile allows it (Chromium has it).
- * `log` gets a line when it's done, for each shader that took long, and for one that failed.
+ * Compiles every shader of the flight once, in a throwaway context at an idle moment after start-up, so
+ * the browser's shader cache lets the real flight start without a pause. One shader at a time, so one
+ * that hangs or crashes the GPU is known by name (see markBad), and without waiting on the GPU where
+ * KHR_parallel_shader_compile allows it; `log` hears about the end, slow shaders and failures.
  */
 export function prewarmFlightShaders(log: (message: string) => void = () => undefined): void {
   const canvas = document.createElement('canvas')

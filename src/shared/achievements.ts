@@ -1,11 +1,7 @@
 /**
- * Achievements. Each one is a constellation in the sky of the star map: locked ones are a few faint
- * stars, unlocked ones light up in their rank's colour with their lines drawn in.
- *
- * Everything is worked out from the saved games (oldest first) plus a little the games don't know:
- * the flights you watched and the galaxies they took you to. Pure and deterministic: the same
- * history always unlocks the same achievements at the same games. An achievement unlocks at the
- * game that first meets its condition; unlocks that come from flights alone have no game.
+ * Achievements, each a constellation on the star map that lights up in its rank's colour once
+ * unlocked. Worked out from the saved games (oldest first) plus the flights you watched, pure and
+ * deterministic: each unlocks at the game that first meets its condition (flight-only ones have no game).
  */
 import type { Tier } from './types'
 import { teamBlame, type GameSummary, type SummaryPlayer } from './summary'
@@ -599,8 +595,8 @@ export function constellationOf(id: string): Constellation {
   }
   // onto the sky: a tangent plane around the patch's direction
   const dir = fibonacciDir(index, ACHIEVEMENTS.length)
-  const helper: Vec3 = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
-  const u = normalize(cross(dir, helper))
+  const notParallel: Vec3 = Math.abs(dir[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]
+  const u = normalize(cross(dir, notParallel))
   const v = cross(dir, u)
   const twist = rand() * Math.PI * 2
   const spread = Math.tan(CONSTELLATION_SPREAD)

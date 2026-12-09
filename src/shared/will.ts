@@ -1,24 +1,9 @@
 /**
- * Will to win: how much a team wanted to win, as a score from 0 to 100.
- *
- * It looks at effort, not at the result or at skill. Everything comes from Riot's own data – the
- * client's match history entry and its timeline – and is judged against what a typical team does
- * in the same situation, so getting stomped alone doesn't drag a team down:
- *
- *   will = clamp(base × presence − surrender, 0, 100)
- *
- *   base       weighted mean of three factors, each 0–100 with 50 = a typical team; a factor the
- *              game never put to the test is left out and the others share its weight
- *     teamplay  40 %  kill participation of the players who were there (do they fight together?)
- *     spirit    35 %  share of the kills won while ≥ 1.5k gold behind, against the share teams
- *                     usually win at that gold gap (do they keep fighting when it goes badly?)
- *     drive     25 %  buildings taken per minute while ≥ 1.5k gold ahead (do they close it out?)
- *   presence   share of the team that actually played: minutes a champion stood on the same spot
- *              for 3+ minutes in a row count as absent (AFK, left the game)
- *   surrender  15–25 points if the team gave up by surrender vote – more the closer the game was
- *
- * Calibrated on 45 ARAM: Mayhem games (90 teams) from the client's match history in November 2026.
- * A heuristic for fun, like the impact score – not a verdict on anybody.
+ * Will to win: how much a team wanted to win, 0 to 100, as clamp(base × presence − surrender, 0, 100).
+ * It looks at effort, not at the result or skill, and judges Riot's own data (match history entry and
+ * timeline) against what a typical team does in the same situation, so getting stomped alone doesn't
+ * drag a team down. Calibrated on 45 ARAM: Mayhem games (90 teams) in November 2026; a heuristic for
+ * fun, not a verdict on anybody.
  */
 import type { GameSummary, RawGame, RawTimeline, SummaryPlayer } from './summary'
 
@@ -88,7 +73,11 @@ export const WILL_BANDS: WillBand[] = [
 
 export const bandOf = (score: number): WillBand => [...WILL_BANDS].reverse().find((band) => score >= band.min) ?? WILL_BANDS[0]
 
-/** Factor weights before untested factors are left out. */
+/**
+ * Factor weights of the base (each factor 0–100, 50 = a typical team); a factor the game never put to
+ * the test is left out. Teamplay: kill participation of those who were there; spirit: kills won while
+ * GAP gold behind against the usual share; drive: buildings per minute while GAP ahead.
+ */
 export const WILL_WEIGHTS: Record<WillFactorKey, number> = { teamplay: 0.4, spirit: 0.35, drive: 0.25 }
 
 /** Gold gap (team gold minus enemy gold) from which a minute counts as behind or ahead. */

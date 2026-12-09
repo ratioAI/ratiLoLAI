@@ -71,18 +71,18 @@ export const MAX_ENCOUNTER_LINE = 48
 
 // rounding errors must not move a game across a border (2 of 3 is exactly 0.667, which counts as 67 %)
 const EPSILON = 1e-9
-const rate = (count: WinCount): number => (count.games ? count.wins / count.games : 0)
+const winRate = (count: WinCount): number => (count.games ? count.wins / count.games : 0)
 
 /** The kind of a player you met before, null when you never played with or against them. */
 export function classifyEncounter(together: WinCount, against: WinCount): EncounterKind | null {
   const rules = ENCOUNTER_RULES
   if (against.games >= rules.againstGames) {
-    if (rate(against) <= rules.nemesisMaxWinRate + EPSILON) return 'nemesis'
-    if (rate(against) >= rules.victimMinWinRate - EPSILON) return 'victim'
+    if (winRate(against) <= rules.nemesisMaxWinRate + EPSILON) return 'nemesis'
+    if (winRate(against) >= rules.victimMinWinRate - EPSILON) return 'victim'
   }
   if (together.games >= rules.togetherGames) {
-    if (rate(together) >= rules.luckyCharmMinWinRate - EPSILON) return 'luckyCharm'
-    if (rate(together) <= rules.jinxMaxWinRate + EPSILON) return 'jinx'
+    if (winRate(together) >= rules.luckyCharmMinWinRate - EPSILON) return 'luckyCharm'
+    if (winRate(together) <= rules.jinxMaxWinRate + EPSILON) return 'jinx'
   }
   if (against.games >= rules.rivalGames) return 'rival'
   if (together.games + against.games >= 1) return 'familiar'

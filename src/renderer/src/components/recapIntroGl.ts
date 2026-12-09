@@ -1,15 +1,9 @@
 /*
- * Draws the film in front of the month recap (shared/recapIntro.ts has its timeline): the black
- * hole we fly towards and fall into, and the tesseract behind its horizon.
- *
- * Two full-screen programs on one canvas. They never have to blend: the film goes through black
- * between them (the inside of the horizon).
- *
- * The black hole follows every pixel's light ray around the hole, like the one of the slingshot
- * flight (flightGl.ts), with a sky of its own instead of the universe's pictures. What that shader
- * learned the hard way applies here too: the ray loop only notes where the ray crosses the disk and
- * the disk is shaded after it, and on WebGL2 the loop starts at a uniform, so that Direct3D's
- * compiler on Windows does not unroll it (that hung the GPU for minutes).
+ * Draws the film in front of the month recap (shared/recapIntro.ts has its timeline): the black hole
+ * we fall into and the tesseract behind its horizon, two full-screen programs that never blend because
+ * the film goes through black between them. The black hole follows the same rules as the slingshot's
+ * (flightGl.ts): the ray loop only notes where it crosses the disk, and on WebGL2 it starts at a uniform
+ * so Direct3D's compiler on Windows does not unroll it.
  */
 import type { IntroFrame } from '@shared/recapIntro'
 import { VERT } from './spaceGlsl'

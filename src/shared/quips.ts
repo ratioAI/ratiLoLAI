@@ -1,12 +1,8 @@
 /**
- * A cheeky one-liner for every player of a finished game.
- *
- * Each player gets a set of traits (killer, damage carry, feeder, kill thief, healer, ghost,
- * augment picks and so on), each weighted by how strongly it shows in their numbers. Weights look
- * at the player's own team but also at absolute values, because 20 kills is worth a line even if
- * a teammate did more damage. The strongest trait picks the line and a clearly visible second one
- * can add a short tail. MVP and the team's weakest player always get their own lines.
- * Deterministic per game and player. Friendly roasting, never personal.
+ * A cheeky one-liner for every player of a finished game. Each trait (killer, feeder, kill thief,
+ * healer, ghost …) is weighted against the own team and in absolute numbers, since 20 kills are worth
+ * a line even if a teammate did more; the strongest picks the line, MVP and weakest player get their own.
+ * Deterministic per game and player; friendly roasting, never personal.
  */
 import type { Tier } from './types'
 import { teamBlame, type GameSummary, type SummaryPlayer } from './summary'

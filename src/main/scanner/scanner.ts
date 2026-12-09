@@ -273,12 +273,9 @@ export class AugmentScanner {
   private trailTimer: ReturnType<typeof setInterval> | null = null
   private lastSeenAt = 0
 
-  // The Live Client API doesn't report picked augments, so we infer the pick. Clicking a card picks
-  // it and closes the selection, so the card the cursor was on last before the cards disappeared is
-  // the one that was picked. The cards animate away for a moment and the cursor has often left by
-  // then, which is why the cursor is followed all the time the cards are open and not just looked up
-  // at the end. Closing with the button below (cursor not on a card) or rerolling (cards stay)
-  // doesn't count, and a pick that turns out wrong is taken back when the same cards return.
+  // The Live Client API doesn't report picked augments: the pick is the card the cursor was on last
+  // before the cards disappeared. The cards animate away and the cursor has often left by then, so it
+  // is followed the whole time the cards are open, not just looked up at the end.
   /** called when a pick turns out to be wrong (the same cards came back) */
   onUnpicked: (augmentId: number) => void = () => undefined
   private lastPick: { id: number; offered: number[] } | null = null

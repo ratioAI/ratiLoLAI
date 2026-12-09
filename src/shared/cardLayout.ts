@@ -1,21 +1,7 @@
 /**
- * Screen layout of the ARAM: Mayhem augment choice.
- *
- * Everything is measured once on a 1920x1080 reference screen (card centres at 598 / 966 / 1334 px,
- * width 320 px, top 192 px, bottom 720 px, title around y = 444 px) and then mapped onto the real
- * screen with a `CardGeometry`: a scale (screen px per reference px) and the screen centre.
- *
- * Some choices offer four cards instead of three (seen November 2026: every choice of a game, the
- * first one prismatic). Same cards, same spacing, centres at 408 / 776 / 1144 / 1512 px: the row of
- * four is exactly centred, the row of three sits 6 px right of the centre.
- *
- * How League scales its UI on screens that are not 16:9 is not something we want to assume, so
- * there are several candidate fits and the screen recognition checks which one matches the picture:
- *
- * - `height`: the UI scales with the screen height and stays centred. Exact for 16:9 and wider
- *   (21:9, 32:9), and what the game does in most cases.
- * - `fit16x9`: the UI is scaled so a 16:9 area fits inside the screen and is centred in it. Only
- *   differs from `height` on screens narrower than 16:9 (16:10 laptops, 4:3, 5:4).
+ * Screen layout of the ARAM: Mayhem augment choice, measured once on a 1920x1080 reference screen
+ * (LAYOUT) and mapped onto the real screen with a `CardGeometry`. Since November 2026 some choices
+ * offer four cards instead of three, with the same cards and spacing.
  */
 
 export interface Rect {
@@ -28,6 +14,11 @@ export interface Rect {
 /** Reference screen all measurements below are taken on. */
 export const REF = { width: 1920, height: 1080 }
 
+/**
+ * How League scales its UI on screens that are not 16:9 is not assumed: the recognition checks which
+ * fit matches the picture. `height` scales with the screen height (exact for 16:9 and wider), and
+ * `fit16x9` fits a 16:9 area into the screen, which only differs on narrower screens (16:10, 4:3).
+ */
 export type LayoutFit = 'height' | 'fit16x9'
 
 /** How many cards the choice offers. */

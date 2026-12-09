@@ -77,9 +77,8 @@ function currentGalaxy(): Galaxy | null {
 }
 
 /**
- * The universe catalogue as a 3D map you can turn and zoom. Galaxies you played in are marked, a
- * line connects them in the order of your games, and picking one lists the games played there.
- * Everything moves: galaxies turn, stars twinkle, light runs along the route. That animation stops
+ * The universe catalogue as a 3D map you can turn and zoom: galaxies you played in are marked and
+ * joined in the order of your games, and picking one lists the games played there. The animation stops
  * while a game is running, when the window is hidden, and with the static background setting.
  */
 export function StarMap() {

@@ -1,10 +1,7 @@
 /**
- * A stats pack: every patch you crawled in one file, to hand to friends. Whoever imports it has tier
- * lists and builds without a Riot API key and without crawling. Nothing is sent anywhere – the file
- * is saved where you choose and passed on by you.
- *
- * The pack carries the ids of the matches already counted, so someone who imports it and crawls
- * later never counts a match twice.
+ * A stats pack: every patch you crawled in one file, to hand to friends, who then have tier lists and
+ * builds without a Riot API key. Nothing is sent anywhere, and the pack carries the ids of the counted
+ * matches, so whoever imports it and crawls later never counts a match twice.
  */
 import { GAME_MODES, type GameMode, type PatchStats } from './types'
 

@@ -1,10 +1,8 @@
 /**
- * Hidden capture page. Keeps one low-frame-rate desktop stream per screen open while the main
- * process needs frames (augment choice, minimap), and hands out cropped and scaled frames on request.
- *
- * Why not desktopCapturer.getSources()? Every call spins up a new screen capturer (DXGI duplication
- * on Windows), copies every screen at full size and scales it on the CPU, and the game stutters each
- * time. A running stream keeps the capturer alive and only delivers `fps` frames per second.
+ * Hidden capture page: keeps one low-frame-rate desktop stream per screen open while the main process
+ * needs frames (augment choice, minimap) and hands out cropped, scaled frames on request. Each
+ * desktopCapturer.getSources() call would start a new capturer, copy every screen at full size and
+ * scale it on the CPU, which makes the game stutter; a running stream only delivers `fps` frames a second.
  */
 import type { CaptureCommand, CaptureRegion, CaptureReply } from '@shared/capture'
 

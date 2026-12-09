@@ -165,15 +165,10 @@ async function dirSize(dir: string): Promise<number> {
 }
 
 /**
- * The gameplay recorder. Starts FFmpeg when a game is in progress and stops it when the game is
- * over; cuts clips out of the 2-second segments (stream copy, nothing is encoded twice) on the
- * hotkey, for bookmarks and for the moments the live event feed reports. It has no timer of its
- * own: everything that happens during a game hangs on the live poll (onLive).
- *
- * Only operating system interfaces are used: FFmpeg captures the game window through Windows
- * Graphics Capture (or Desktop Duplication), the helper records the game's sound through WASAPI
- * process loopback. FFmpeg and the helper run at below-normal priority, frames stay on the GPU,
- * and when the encoder cannot keep up frames are dropped in the capture, never in the game.
+ * The gameplay recorder: FFmpeg runs while a game is in progress, and clips are cut out of its
+ * 2-second segments by stream copy, so nothing is encoded twice. It has no timer of its own:
+ * everything during a game hangs on the live poll (onLive). Only Windows capture interfaces are
+ * used, at below-normal priority, so a slow encoder drops frames in the capture, never in the game.
  */
 export class RecorderService {
   private rec: Recording | null = null

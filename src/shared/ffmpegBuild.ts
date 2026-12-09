@@ -1,15 +1,9 @@
 /**
- * The FFmpeg build the recorder downloads on first use (never part of the installer, never linked
- * into the app: it runs as its own program).
- *
- * It must be an LGPL build (no x264, x265 or other GPL parts) of FFmpeg 8.1 or newer for Windows
- * x64 with nvenc, amf and qsv (libvpl): 8.1 is the first version with gfxcapture (Windows Graphics
- * Capture). The archive is one of this repository's own release assets, so the app always gets the
- * exact file whose SHA-256 is written down here.
- *
- * To publish a new build: upload the zip to a release of this repository that is marked as a
- * pre-release (so the auto updater never mistakes it for an app release), then put its URL, size
- * and SHA-256 here.
+ * The FFmpeg build the recorder downloads on first use; it runs as its own program, never linked into
+ * the app. It must be an LGPL build (no x264, x265) of FFmpeg 8.1 or newer for Windows x64 with nvenc,
+ * amf and qsv, since 8.1 is the first with gfxcapture (Windows Graphics Capture). New builds are
+ * published as a pre-release asset of this repository (.github/workflows/ffmpeg-asset.yml), so the
+ * auto updater ignores them, and their URL, size and SHA-256 go here.
  */
 export const FFMPEG_BUILD = {
   version: '8.1',

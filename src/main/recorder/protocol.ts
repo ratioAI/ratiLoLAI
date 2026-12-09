@@ -47,8 +47,8 @@ export async function serveFile(file: string | null, rangeHeader: string | null)
 
 /**
  * Handler of the rcclip:// protocol. URLs carry ids only (rcclip://clip/12): the path comes from
- * the database or, for imported music and stickers, from a table of files the user picked. A page
- * can therefore never make it read an arbitrary path.
+ * the database or, for imported music and stickers, from the table the main process fills
+ * (pickMedia, mediaUrl). Whatever the path, only media files are ever served (MEDIA_TYPES).
  */
 export function clipProtocolHandler(lookup: (kind: 'clip' | 'thumb' | 'recording' | 'media', id: string) => string | null) {
   return async (request: { url: string; method?: string; headers: { get(name: string): string | null } }): Promise<Response> => {

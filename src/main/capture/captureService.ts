@@ -32,7 +32,9 @@ export class CaptureService {
     private readonly rendererDir: string,
     private readonly log: (message: string) => void = () => undefined
   ) {
-    ipcMain.on('capture:reply', (_event, id: number, reply: CaptureReply) => {
+    // every window gets the same preload, so another one could answer with made-up frames
+    ipcMain.on('capture:reply', (event, id: number, reply: CaptureReply) => {
+      if (!this.captureWindow || event.sender !== this.captureWindow.webContents) return
       const request = this.waiting.get(id)
       if (!request) return
       clearTimeout(request.timer)
@@ -48,7 +50,7 @@ export class CaptureService {
       width: 64,
       height: 64,
       skipTaskbar: true,
-      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: true, backgroundThrottling: false }
+      webPreferences: { preload: this.preload, contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false }
     })
     win.on('closed', () => {
       // (a window replaced after a crash must not clear its successor)

@@ -82,7 +82,7 @@ export const RECAP_RULES = {
 } as const
 
 /** Games made up by the admin tool have negative ids and are not part of anybody's month. */
-const real = (summaries: GameSummary[]): GameSummary[] => summaries.filter((summary) => summary.gameId >= 0)
+const realGames = (summaries: GameSummary[]): GameSummary[] => summaries.filter((summary) => summary.gameId >= 0)
 const monthOf = (summary: GameSummary): { year: number; month: number } => {
   const date = new Date(summary.createdAt)
   return { year: date.getFullYear(), month: date.getMonth() + 1 }
@@ -91,7 +91,7 @@ const monthOf = (summary: GameSummary): { year: number; month: number } => {
 /** The months that have games, newest first. */
 export function recapMonths(summaries: GameSummary[]): RecapMonth[] {
   const months = new Map<string, RecapMonth>()
-  for (const summary of real(summaries)) {
+  for (const summary of realGames(summaries)) {
     const { year, month } = monthOf(summary)
     const key = `${year}-${month}`
     const entry = months.get(key) ?? { year, month, games: 0 }
@@ -159,7 +159,7 @@ function streak(games: GameSummary[], win: boolean): RecapMoment | null {
 
 /** The moments of one month (1 to 12, local time), or null when no game was played in it. */
 export function monthRecap(summaries: GameSummary[], year: number, month: number): MonthRecap | null {
-  const games = real(summaries)
+  const games = realGames(summaries)
     .filter((summary) => {
       const at = monthOf(summary)
       return at.year === year && at.month === month

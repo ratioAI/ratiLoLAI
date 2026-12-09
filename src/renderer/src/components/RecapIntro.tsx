@@ -10,14 +10,10 @@ import { flightContext } from './flightGl'
 import { RecapIntroRenderer } from './recapIntroGl'
 
 /*
- * The month recap as a film: we fly towards a black hole, fall through its horizon, and behind it
- * the tesseract opens, where the moments of the month are clicked through one by one.
- *
- * Like the flight to the next game (JourneyCanvas) the film has its own clock: it runs in real time
- * while frames come, waits when the window is hidden, and renders smaller on a machine that cannot
- * keep up. A click (or Esc, Space, Enter) skips the film and goes straight to the moments. Without
- * a real GPU, with reduced motion or with the static background there is no film and no moving
- * tesseract, only the moments in front of a still backdrop.
+ * The month recap as a film: we fall through a black hole's horizon, and behind it the tesseract opens
+ * where the moments of the month are clicked through. Like JourneyCanvas the film has its own clock and
+ * renders smaller on a slow machine; a click (or Esc, Space, Enter) skips it, and without a real GPU,
+ * with reduced motion or the static background the moments stand in front of a still backdrop.
  */
 const MAX_STEP = 0.1
 /** Average frame time (ms) above which the picture is rendered at a lower resolution. */

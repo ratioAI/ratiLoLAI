@@ -9,21 +9,11 @@ import { FlightRenderer, flightContext, isWebGL2, knownBadShader, playableVarian
 export const JOURNEY_MS = JOURNEY_S * 1000
 
 /*
- * The flight to the next game, played like a short film: through a wormhole or around a black hole
- * (shared/journey.ts has the camera path, flightGl.ts draws it).
- *
- * The film has its own clock. It runs in real time as long as frames come at least ten times a
- * second; when the window is hidden behind the game client, or a frame stalls because the app is
- * busy (champ select loading), the film waits instead of skipping ahead, and it always plays to the
- * end. When it is done it calls onDone and keeps its last frame.
- *
- * Before the first frame the shaders are compiled without blocking the page and everything the film
- * needs is set up (see FlightRenderer.prepare), so that every frame afterwards is the same small
- * amount of work. A kind of flight whose shader hung the GPU on this machine before is replaced by
- * another kind.
- * Machines that can't play it at a watchable speed skip it: software rendering (no GPU, or Chromium
- * fell back after a GPU crash), shaders that don't finish in time, or frames that stay far too slow.
+ * The flight to the next game, played like a short film (shared/journey.ts has the camera path,
+ * flightGl.ts draws it). Everything is prepared before the first frame (FlightRenderer.prepare), so
+ * every frame is the same small amount of work; machines that still can't play it watchably skip it.
  */
+/** Longest step (s) of the film's own clock: a stalled or hidden window makes the film wait, never skip ahead. */
 const MAX_STEP = 0.1
 /** Average frame time (ms) above which the picture is rendered at a lower resolution. */
 const SLOW_FRAME_MS = 26

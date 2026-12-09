@@ -39,7 +39,7 @@ export interface ExporterDeps {
   now?(): number
   run?: typeof run
   /** tests: runs the export FFmpeg; resolves with the exit code, calls `onProgress` with seconds done */
-  encode?(ffmpeg: string, args: string[], onProgress: (seconds: number) => void, handle: { cancel?: () => void }): Promise<{ code: number; stderr: string }>
+  encode?(ffmpeg: string, args: string[], onProgress: (seconds: number) => void, encoding: { cancel?: () => void }): Promise<{ code: number; stderr: string }>
 }
 
 const stamp = (time: number): string => new Date(time).toISOString().replace(/[:.]/g, '-').slice(0, 19)
@@ -50,13 +50,13 @@ function encodeWithProgress(
   ffmpeg: string,
   args: string[],
   onProgress: (seconds: number) => void,
-  handle: { cancel?: () => void }
+  encoding: { cancel?: () => void }
 ): Promise<{ code: number; stderr: string }> {
   return new Promise((resolve) => {
     const child = spawn(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
     lowerPriority(child.pid)
     let stderr = ''
-    handle.cancel = () => child.kill()
+    encoding.cancel = () => child.kill()
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
       const seconds = parseProgress(chunk)
       if (seconds !== null) onProgress(seconds)
@@ -75,7 +75,8 @@ function encodeWithProgress(
 export class Exporter {
   private job: ExportJob | null = null
   private request: ExportRequest | null = null
-  private handle: { cancel?: () => void } = {}
+  /** lets cancel() and a starting game stop the FFmpeg that is running */
+  private readonly encoding: { cancel?: () => void } = {}
   /** counts the runs, so a run that was interrupted can tell that it is not the current one any more */
   private runToken = 0
   private cancelled = false
@@ -129,7 +130,7 @@ export class Exporter {
   cancel(): void {
     if (!this.job || (this.job.state !== 'running' && this.job.state !== 'paused')) return
     this.cancelled = true
-    this.handle.cancel?.()
+    this.encoding.cancel?.()
     if (this.job.state === 'paused') this.set({ state: 'cancelled', message: 'Cancelled.' })
   }
 
@@ -138,7 +139,7 @@ export class Exporter {
     if (this.job?.state !== 'running') return
     this.deps.log('export: paused, a game started')
     this.set({ state: 'paused', progress: 0, message: 'Paused while you play. It starts again after the game.' })
-    this.handle.cancel?.()
+    this.encoding.cancel?.()
   }
 
   /** The game is over: a waiting export starts (again). */
@@ -158,7 +159,7 @@ export class Exporter {
 
   private execute(): Promise<ExportJob> {
     const token = ++this.runToken
-    const work: Promise<ExportJob> = this.doExport(token)
+    const work: Promise<ExportJob> = this.exportProject(token)
       .catch((error) => {
         // a pause or a cancel kills FFmpeg on purpose
         if (this.job?.state === 'paused') return this.job
@@ -174,7 +175,7 @@ export class Exporter {
     return work
   }
 
-  private async doExport(token: number): Promise<ExportJob> {
+  private async exportProject(token: number): Promise<ExportJob> {
     const stopped = (): boolean => this.stopped(token)
     const request = this.request!
     const project = request.project
@@ -183,54 +184,54 @@ export class Exporter {
     const available = this.deps.env.encoders.current?.available ?? (await this.deps.env.testEncoders())?.available ?? []
     const folder = this.deps.env.folder()
     const id = this.job!.id
-    const tmp = join(folder, 'exports', '.tmp', String(id))
-    await rm(tmp, { recursive: true, force: true })
-    await mkdir(tmp, { recursive: true })
+    const workDir = join(folder, 'exports', '.tmp', String(id))
+    await rm(workDir, { recursive: true, force: true })
+    await mkdir(workDir, { recursive: true })
     try {
-      const files = await this.prepare(project, tmp)
+      const files = await this.prepare(project, workDir)
       let options: ExportOptions = project.output
       const duration = projectDuration(project)
       const runFfmpeg = this.deps.encode ?? encodeWithProgress
       const progress = (seconds: number, from = 0, share = 1): void => {
         if (this.job?.state === 'running') this.set({ progress: Math.min(0.99, from + share * Math.min(1, seconds / Math.max(0.1, duration))) })
       }
-      let out = ''
+      let outFile = ''
       let bytes = 0
       // the size to stay below never changes; only the encoding gets tighter from try to try
       const limit = project.output.targetMb * 1024 * 1024
       // a file that must fit a size gets a second, smaller try when the first came out too large
       for (let attempt = 0; attempt < 3; attempt++) {
         const plan = planExport(project, options)
-        out = join(folder, 'exports', `${stamp(this.now())}-${plan.preset}.${plan.container}`)
+        outFile = join(folder, 'exports', `${stamp(this.now())}-${plan.preset}.${plan.container}`)
         await this.writeTexts(project, plan, files)
-        const target: ExportFiles = { ...files, out }
+        const target: ExportFiles = { ...files, out: outFile }
         let result: { code: number; stderr: string }
         if (plan.container === 'gif') {
-          const gif = ffmpegGifArgs(project, plan, target, join(tmp, 'palette.png'))
+          const gif = ffmpegGifArgs(project, plan, target, join(workDir, 'palette.png'))
           const palette = await (this.deps.run ?? run)(ffmpeg, gif.palette, { timeoutMs: 600_000, lowPriority: true })
           if (stopped()) throw new Error('stopped')
           if (palette.code !== 0) throw new Error(`The GIF palette failed: ${palette.stderr.trim().slice(-300)}`)
-          result = await runFfmpeg(ffmpeg, gif.encode, (seconds) => progress(seconds, 0.3, 0.7), this.handle)
+          result = await runFfmpeg(ffmpeg, gif.encode, (seconds) => progress(seconds, 0.3, 0.7), this.encoding)
         } else {
           // cancelled or paused while the files were being prepared: do not start FFmpeg at all
           if (stopped()) throw new Error('stopped')
-          result = await runFfmpeg(ffmpeg, ffmpegExportArgs(project, plan, target, this.encoderFor(plan, available, !!options.compat)), (seconds) => progress(seconds), this.handle)
+          result = await runFfmpeg(ffmpeg, ffmpegExportArgs(project, plan, target, this.encoderFor(plan, available, !!options.compat)), (seconds) => progress(seconds), this.encoding)
         }
         if (stopped()) throw new Error('stopped')
         if (result.code !== 0) throw new Error(`FFmpeg failed: ${result.stderr.trim().slice(-300) || `exit code ${result.code}`}`)
-        bytes = (await stat(out).catch(() => null))?.size ?? 0
+        bytes = (await stat(outFile).catch(() => null))?.size ?? 0
         if (!bytes) throw new Error('The export is empty.')
         const sized = plan.preset === 'discord' || plan.preset === 'gif'
         if (!sized || bytes <= limit) break
         const smaller: ExportOptions | null = plan.preset === 'gif' ? smallerGif(options) : attempt < 2 ? { ...options, targetMb: options.targetMb * 0.85 } : null
         if (!smaller) break
         this.deps.log(`export: ${(bytes / 1048576).toFixed(1)} MB is above ${project.output.targetMb} MB, trying smaller`)
-        await rm(out, { force: true })
+        await rm(outFile, { force: true })
         options = smaller
         this.set({ progress: 0 })
       }
-      const thumb = out.replace(/\.[a-z0-9]+$/, '.jpg')
-      const thumbed = await (this.deps.run ?? run)(ffmpeg, ffmpegThumbArgs(out, Math.min(1, duration / 2), thumb), { timeoutMs: 30_000, lowPriority: true })
+      const thumb = outFile.replace(/\.[a-z0-9]+$/, '.jpg')
+      const thumbed = await (this.deps.run ?? run)(ffmpeg, ffmpegThumbArgs(outFile, Math.min(1, duration / 2), thumb), { timeoutMs: 30_000, lowPriority: true })
       const owner = this.deps.store.clip(request.clipId)
       const clip = this.deps.store.addClip({
         gameId: request.standalone ? null : (owner?.gameId ?? null),
@@ -238,7 +239,7 @@ export class Exporter {
         createdAt: this.now(),
         startMs: 0,
         endMs: Math.round(duration * 1000),
-        file: out,
+        file: outFile,
         thumb: thumbed.code === 0 ? thumb : null,
         kind: 'export',
         title: this.job!.title || owner?.title || '',
@@ -251,7 +252,7 @@ export class Exporter {
       return this.set({ state: 'done', progress: 1, bytes, clip, message: null })
     } finally {
       // one export runs at a time, so the whole temporary folder can go
-      await rm(dirname(tmp), { recursive: true, force: true }).catch(() => undefined)
+      await rm(dirname(workDir), { recursive: true, force: true }).catch(() => undefined)
     }
   }
 
@@ -268,7 +269,7 @@ export class Exporter {
   }
 
   /** The files a project needs: clip files, whether they have sound, pictures from the window, music, font. */
-  private async prepare(project: EditProject, tmp: string): Promise<ExportFiles> {
+  private async prepare(project: EditProject, workDir: string): Promise<ExportFiles> {
     const ffmpeg = this.deps.env.ffmpeg.path!
     const clips: Record<number, string> = {}
     const withAudio: number[] = []
@@ -277,13 +278,13 @@ export class Exporter {
       if (!file || !(await stat(file).catch(() => null))) throw new Error(`Clip ${clipId} no longer exists.`)
       clips[clipId] = file
       // "ffmpeg -i file" lists the streams (and exits with an error because there is no output)
-      const info = await (this.deps.run ?? run)(ffmpeg, ['-hide_banner', '-i', file], { timeoutMs: 15_000 })
-      if (/Stream #\d+:\d+.*Audio:/.test(info.stderr)) withAudio.push(clipId)
+      const probe = await (this.deps.run ?? run)(ffmpeg, ['-hide_banner', '-i', file], { timeoutMs: 15_000 })
+      if (/Stream #\d+:\d+.*Audio:/.test(probe.stderr)) withAudio.push(clipId)
     }
     const images: Record<string, string> = {}
     for (const [key, dataUrl] of Object.entries(this.request?.images ?? {})) {
       if (!/^[A-Za-z0-9_-]{1,40}$/.test(key) || typeof dataUrl !== 'string' || !dataUrl.startsWith(PNG_PREFIX)) continue
-      const file = join(tmp, `img-${key}.png`)
+      const file = join(workDir, `img-${key}.png`)
       await writeFile(file, Buffer.from(dataUrl.slice(PNG_PREFIX.length), 'base64'))
       images[key] = file
     }
@@ -291,12 +292,12 @@ export class Exporter {
     if (project.music) {
       const builtin = BUILTIN_MUSIC.find((track) => track.id === project.music!.file)
       if (builtin) {
-        music = join(tmp, 'music.m4a')
+        music = join(workDir, 'music.m4a')
         await writeFile(music, await this.deps.builtinMusic(builtin.file))
       } else if (mediaTypeOf(project.music.file)?.startsWith('audio/') && (await stat(project.music.file).catch(() => null))) music = project.music.file
       else throw new Error('The music file of this project no longer exists.')
     }
-    return { clips, withAudio, texts: Object.fromEntries(project.texts.map((text) => [text.id, join(tmp, `text-${text.id.replace(/[^A-Za-z0-9_-]/g, '')}.txt`)])), images, music, font: this.deps.font, out: '' }
+    return { clips, withAudio, texts: Object.fromEntries(project.texts.map((text) => [text.id, join(workDir, `text-${text.id.replace(/[^A-Za-z0-9_-]/g, '')}.txt`)])), images, music, font: this.deps.font, out: '' }
   }
 
   /** Writes each text as wrapped lines, the way it is laid out at this export's picture size. */

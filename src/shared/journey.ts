@@ -1,40 +1,11 @@
 import { add, cross, dot, extentOf, length, lerp, normalize, placeOf, prng, scale, sub, type Galaxy, type Vec3 } from './universe'
 
 /*
- * The flight from the planet of the last game to the planet of the next one, as a camera path
- * through the universe catalogue. A 24-second film in the first person, in two versions picked at
- * random:
- *
- *   wormhole   across the home galaxy to a wormhole hanging above it. In its sphere you already see
- *              the other side. Into it, through the throat, out of the far mouth high above the
- *              target galaxy.
- *   slingshot  out of the home galaxy to a supermassive black hole between the galaxies, a close
- *              swing-by just above its accretion disk that bends the course towards the target and
- *              flings us on. We never fall in.
- *
- * Both begin and end the same way. Timeline in seconds:
- *
- *    0   to  1.8   take-off: the ground drops away, the view tips down until the planet is all there is
- *    1.3 to  6.3   looking back, the home planet shrinks to a dot among the stars of its galaxy;
- *                  then the view swings round, weightless, to where we are going
- *    wormhole:  to 10.2 across the galaxy to the wormhole · to 13.4 through the throat
- *    slingshot: to  8.4 out to the black hole · to 14.2 the swing-by
- *    then to 21.2  the target galaxy grows, down into it, its stars rush past, the target star
- *                  becomes a sun, beside it the planet: a dot, a disk, all there is
- *   20.9 to 24     landing: the view tips up again, the horizon comes down into the picture and the
- *                  new night sky stands above it
- *
- * What keeps it clean:
- *   - One picture at any time, never two blended over each other. The painted night sky of a
- *     planet and the universe outside are swapped while the planet itself fills the screen.
- *   - Nothing is shown twice and nothing runs backwards: the planets, the wormhole's far side and
- *     everything else that comes closer only ever comes closer (see the tests).
- *   - The first and the last frame are exactly the night sky the app shows while you stand on the
- *     planet (CosmosBackground).
- *
- * Distances in space span many orders of magnitude (a star's neighbourhood, a galaxy, the gap
- * between galaxies), so every leg moves on a logarithmic schedule: fast where everything is far,
- * slow where something is close. Where two legs meet they have the same speed and direction.
+ * The flight from the planet of the last game to the planet of the next one: a 24-second camera path
+ * through the universe catalogue, through a wormhole or slung around a black hole (FLIGHT_VARIANTS).
+ * It shows one picture at a time, nothing comes back or runs backwards, and the first and last frames
+ * are exactly the night sky of CosmosBackground (see the tests). Distances span many orders of
+ * magnitude, so every leg moves on a logarithmic schedule and meets the next at the same speed and direction.
  */
 
 /** Seconds from take-off until the camera has reached the target planet. The landing follows. */
@@ -309,6 +280,7 @@ function arrivalLeg(
 // ---------------------------------------------------------------------------------------------
 // wormhole
 
+/** Seconds: across the home galaxy to the wormhole until W_ENTER, through its throat until W_EXIT. */
 const W_ENTER = 10.2
 const W_EXIT = 13.4
 
@@ -411,6 +383,7 @@ function wormholePlan(fromSeed: number, toSeed: number): FlightPlan {
 // ---------------------------------------------------------------------------------------------
 // slingshot around the black hole
 
+/** Seconds of the swing-by just above the accretion disk, which bends the course towards the target (we never fall in). */
 const B_FLYBY: [number, number] = [8.4, 14.2]
 const DISK_INNER = 3
 const DISK_OUTER = 14
@@ -560,22 +533,20 @@ export function pickVariant(seed: number, recent: readonly FlightVariant[]): Fli
 // the two planets, as they are on screen
 
 /**
- * A planet in the picture. On the ground it is the night sky's own view (planetGround in
- * spaceGlsl.ts): the planet is a circle of radius 3 screen heights whose centre lies 3.42 below
- * the middle of the screen. `pitch` moves that whole view up (we look down), `drop` lowers the
- * horizon alone (we gain height). Once the circle covers the whole screen the painted sky is gone
- * and the planet is drawn as a globe (`globe`): still the same circle, then with `radius`
- * shrinking and its centre moving from the middle of the screen (`pinned` = 1) to where the planet
- * really is in space (`pinned` = 0, the renderer projects it).
+ * A planet in the picture. On the ground it is the night sky's own view (planetGround in spaceGlsl.ts):
+ * a circle of PLANET_RADIUS screen heights whose centre lies PLANET_OFFSET below the middle of the screen.
+ * Once that circle covers the screen the painted sky is gone and the same circle is drawn as a globe.
  */
 export interface PlanetView {
   /** the painted sky is still (or again) in the picture */
   ground: boolean
   /** screen heights the view is tipped down by; at PLANET_OFFSET the planet's centre is in the middle of the screen */
   pitch: number
+  /** lowers the horizon alone (we gain height) */
   drop: number
   /** radius of the globe in screen heights; 0 = not in the picture */
   radius: number
+  /** 1: the globe's centre is in the middle of the screen, 0: where the planet really is in space (the renderer projects it) */
   pinned: number
   /** 1 = we see its dark side only, 0 = lit by its sun */
   night: number
