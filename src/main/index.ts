@@ -60,6 +60,7 @@ import {
 } from '@shared/mayhemContext'
 import { AchievementService } from './achievements'
 import { DiscordPoster } from './discord'
+import { isKnownExternalUrl } from './externalLinks'
 import { isDiscordWebhook } from '@shared/discordPayload'
 import { demoGame } from '@shared/demoGame'
 import { ProfileService } from './profile'
@@ -1269,7 +1270,7 @@ function registerIpc(): void {
   handle('lookupProfile', (riotId: string, platform: string) => profiles.lookup(riotId, assertPlatform(platform)))
   handle('scoutActiveGame', (riotId: string, platform: string) => profiles.scout(riotId, assertPlatform(platform)))
   handle('openExternal', (url: string) => {
-    if (/^https:\/\//.test(url)) return shell.openExternal(url)
+    if (isKnownExternalUrl(url)) return shell.openExternal(url)
     return undefined
   })
 
@@ -1332,12 +1333,6 @@ function createWindow(): void {
     }
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
-  // The window only ever shows the app itself. A file or link dropped on it must not load there:
-  // any page in this window gets the app's whole API (delete clips, change settings).
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    const current = mainWindow?.webContents.getURL() ?? ''
-    if (url.split('#')[0] !== current.split('#')[0]) event.preventDefault()
-  })
   mainWindow.webContents.on('render-process-gone', (_event, details) =>
     diag.log(`main window crashed: ${details.reason} (exit code ${details.exitCode})`)
   )
@@ -1350,14 +1345,22 @@ function createWindow(): void {
     capture.destroy()
     if (process.platform !== 'darwin') app.quit()
   })
-  // links open in the default browser, never inside the app
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//.test(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
 
   loadRenderer(mainWindow)
 }
+
+// Every window (main, overlays, capture page) only ever shows the app itself: any page loaded there
+// gets the app's whole API (delete clips, change settings). Dropped files and links never load, and
+// links open in the default browser.
+app.on('web-contents-created', (_event, contents) => {
+  contents.on('will-navigate', (event, url) => {
+    if (url.split('#')[0] !== contents.getURL().split('#')[0]) event.preventDefault()
+  })
+  contents.setWindowOpenHandler(({ url }) => {
+    if (isKnownExternalUrl(url)) void shell.openExternal(url)
+    return { action: 'deny' }
+  })
+})
 
 app.on('second-instance', () => {
   if (mainWindow) {
