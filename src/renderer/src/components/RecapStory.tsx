@@ -14,13 +14,9 @@ const HighlightVideo = lazy(() => import('@/pages/Clips').then((module) => ({ de
 const ShareToDiscord = lazy(() => import('@/pages/Clips').then((module) => ({ default: module.ShareToDiscord })))
 
 /*
- * The month recap as a story you scroll through, one slide per screen: the month in numbers, a
- * guess, every moment, who you were this month, and the month's video at the end. Behind almost
- * every slide one of your clips of that moment plays (muted until you turn the sound on); a slide
- * without a clip shows what lies behind the story (the tesseract or its still backdrop).
- *
- * Scroll, the arrow keys, Page Up/Down or Space move one slide; Esc closes. Only the slide on screen
- * plays its clip, the next one is preloaded, the rest stay idle.
+ * The month recap as a story you scroll through, one slide per screen, most of them with a muted clip
+ * of that moment behind. Scroll, the arrow keys, Page Up/Down or Space move one slide; Esc closes.
+ * Only the slide on screen plays its clip and the next one is preloaded, so the rest stay idle.
  */
 
 function playtime(seconds: number): string {
