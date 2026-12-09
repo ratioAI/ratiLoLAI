@@ -1,34 +1,9 @@
 /**
- * Highlight videos: which clips are worth watching, and a montage of the best ones – for one game
- * or as a recap of a month.
- *
- * Every clip gets a score from 0 to 100, built like a highlight editor would judge it:
- *
- *   base  = weighted mean of the parts that could be measured (a part without data is left out
- *           and the others share its weight)
- *     action  50 %  what you did: kills, assists, multikills, aces, solo kills, the size of the fight
- *     hype    20 %  how loud it got against the rest of the game: the announcer, the fight – and
- *                   your friends on voice chat when the clip has the whole sound
- *     clutch  15 %  you won it on low health and lived, or alone
- *     stakes  15 %  how much it mattered: a fight won while far behind, a swing in the gold lead,
- *                   the fight that ended the game
- *   score = base + (1 − base) × ½ × intent      intent: you made it a favourite, shared it,
- *                                                bookmarked or clipped it yourself
- *
- * A pentakill is always worth showing and a quadra almost always (floors), and a clip where you only
- * died is worth little unless it got loud (a fail can be a highlight too).
- *
- * The facts come from what the recorder kept of the game: Riot's live event feed (who killed whom,
- * in game seconds), your health from the live API and the game clock of the recording (recording
- * seconds − game seconds), plus the game's gold curve from the summary and the loudness of the
- * clip measured by FFmpeg. Clips from before 1.3.3 have none of the game data; they are judged by
- * their kind, their sound and what you did with them.
- *
- * The score also says what a cutter needs to know: when the kills fell inside the clip, the mood of
- * the moment (a clutch, a fail, a pentakill …) and the jump cut – the few seconds around each kill
- * instead of the whole fight. The video itself is put together in @shared/montage.
- *
- * Pure: the main process (main/recorder/highlights.ts) loads the data, runs FFmpeg and exports.
+ * Highlight videos: which clips are worth watching, and a montage of the best ones for a game or a
+ * month (the cut itself is in @shared/montage). Every clip gets a score from 0 to 100 the way a
+ * highlight editor would judge it: a weighted mean of what could be measured (HIGHLIGHT_WEIGHTS),
+ * lifted towards 100 when you chose the clip yourself (INTENT_LIFT), and FLOORS for quadras and pentas.
+ * Pure: the main process (main/recorder/highlights.ts) loads the live feed, health, gold curve and loudness.
  */
 import { AUTO_CLIP_TIMING, samePlayer, type AutoClipKind, type FeedEvent } from './recorder'
 import type { CurvePoint } from './summary'
@@ -209,7 +184,17 @@ export type HighlightMood =
   | 'fail'
   | 'clip'
 
-export const HIGHLIGHT_WEIGHTS = { action: 0.5, hype: 0.2, clutch: 0.15, stakes: 0.15 } as const
+/** Parts of the base score. A part without data is left out and the others share its weight. */
+export const HIGHLIGHT_WEIGHTS = {
+  /** what you did: kills, assists, multikills, aces, solo kills, the size of the fight */
+  action: 0.5,
+  /** how loud it got against the rest of the game: the announcer, the fight, friends on voice chat */
+  hype: 0.2,
+  /** you won it on low health and lived, or alone */
+  clutch: 0.15,
+  /** how much it mattered: won while far behind, a swing in the gold lead, the fight that ended the game */
+  stakes: 0.15
+} as const
 /** How much "you chose this clip" lifts the rest of the way to 100. */
 const INTENT_LIFT = 0.5
 const TIERS: [HighlightTier, number][] = [
@@ -747,11 +732,10 @@ export const cutSeconds = (score: Pick<HighlightScore, 'cuts'>): number => score
 const coreSeconds = (clip: ReelClip): number => cutSeconds(clip.score)
 
 /**
- * The clips for a video, in the order they play. One clip per moment (the better of two that show
- * the same fight), best first until the length is used up; a recap takes at most `perGame` clips
- * of a game and favours variety of champions. With at least two good clips a fail or two may join
- * them (the loudest first: the ones that got a reaction). A game's video plays in the order it
- * happened; a recap opens with its second-best clip, rises and ends on the best, the fails in between.
+ * The clips for a video, in the order they play: one per moment, best first until the length is used
+ * up, and in a recap at most `perGame` per game with a variety of champions. With at least two good
+ * clips a fail or two may join, the loudest first (they got a reaction). A game's video plays in the
+ * order it happened; a recap opens with its second-best clip, rises and ends on the best.
  */
 export function pickHighlights(clips: readonly ReelClip[], options: ReelOptions): ReelClip[] {
   const ranked = [...clips].sort((a, b) => b.score.score - a.score.score || b.createdAt - a.createdAt)

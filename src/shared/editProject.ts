@@ -1,8 +1,7 @@
 /**
- * The Clips editor's project and what FFmpeg makes of it. A project is plain data: parts of clips
- * in a row (cut, slowed down, joined with transitions), a picture format with a crop, texts,
- * stickers, an optional stats overlay and music. `ffmpegExportArgs` turns it into one FFmpeg call.
- * Pure; the main process (main/recorder/exporter.ts) supplies the files and runs it.
+ * The Clips editor's project and what FFmpeg makes of it: plain data (clip parts with transitions,
+ * picture format, texts, stickers, stats overlay, music) that `ffmpegExportArgs` turns into one
+ * FFmpeg call. Pure; the main process (main/recorder/exporter.ts) supplies the files and runs it.
  */
 import type { EncoderInfo, RecorderQuality } from './recorder'
 import { encoderArgs } from './recorder'

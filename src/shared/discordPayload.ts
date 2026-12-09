@@ -2,16 +2,16 @@
  * The Discord message for a finished game: one embed with the result, both teams with K/D/A and
  * their quips, MVP and troll, the best highlights and new achievements. Pure: the main process
  * sends it to the user's own webhook (main/discord.ts).
- *
- * Discord limits (https://discord.com/developers/docs/resources/message#embed-object-embed-limits):
- * title 256, description 4096, 25 fields, field name 256, field value 1024, footer 2048 and
- * 6000 characters for the whole embed. Everything here is cut to fit, quips first.
  */
 import { teamBlame, type GameSummary, type SummaryPlayer } from './summary'
 import { selectModeOfQueue, type SelectMode } from './types'
 import { DDRAGON } from './staticData'
 import { WILL_FACTOR_NAMES, willFactorText, willPresenceText, willSurrenderText, willToWin, willVerdict } from './will'
 
+/**
+ * Embed limits (https://discord.com/developers/docs/resources/message#embed-object-embed-limits).
+ * Everything is cut to fit, quips first.
+ */
 export const DISCORD_LIMITS = { title: 256, fieldName: 256, fieldValue: 1024, footer: 2048, total: 6000, fields: 25 } as const
 
 /** Accepted webhook URLs: Discord's own (stable, canary, ptb, old discordapp.com domain). */

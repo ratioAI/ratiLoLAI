@@ -184,9 +184,9 @@ export interface SelectionTrack {
 export const NO_SELECTION: SelectionTrack = { cards: [], rerolled: [] }
 
 /**
- * Follows the open selection from read to read. Each card can be rerolled once, and a reroll changes
- * that one card while the others stay. Another number of cards, or every card changing at once, is a
- * new selection. An unreadable card keeps what was read there before.
+ * Follows the open selection from read to read: a reroll changes one card while the others stay, so
+ * another number of cards or every card changing at once is a new selection. An unreadable card keeps
+ * what was read there before.
  */
 export function trackRerolls(track: SelectionTrack, ids: (number | null)[]): { track: SelectionTrack; changed: number[] } {
   const changed = ids.flatMap((id, i) => (id !== null && track.cards[i] != null && track.cards[i] !== id ? [i] : []))

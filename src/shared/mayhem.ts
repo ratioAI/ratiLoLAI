@@ -31,10 +31,9 @@ export interface AmComboRow {
 }
 
 /**
- * augment-lists.json. The "KIWI" list is the ARAM: Mayhem augment pool. Since November 2026 there are
- * more "KIWI_…" lists: map skins with their own pool. "KIWI_JADE" belongs to MapSkin_Map12_Jade
- * (game-mode-mutators.json) and holds 44 augments the normal pool doesn't have, among them the
- * "classic" upgrades like Upgrade: Deathfire Grasp or Doran's Biggest Fan.
+ * augment-lists.json: "KIWI" is the ARAM: Mayhem augment pool, and since November 2026 map skins have
+ * their own "KIWI_…" pools. "KIWI_JADE" (MapSkin_Map12_Jade in game-mode-mutators.json) holds 44
+ * augments the normal pool doesn't have, such as Upgrade: Deathfire Grasp.
  */
 export interface AugmentList {
   modeName: string
