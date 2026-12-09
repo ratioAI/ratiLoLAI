@@ -9,7 +9,9 @@ const page = vi.hoisted(() => ({
   windows: 0,
   /** the renderer of the newest window dies */
   crash: null as (() => void) | null,
-  reply: null as ((id: number, reply: CaptureReply) => void) | null
+  reply: null as ((id: number, reply: CaptureReply, sender: unknown) => void) | null,
+  /** another window answers a grab before the capture page does */
+  forge: null as ((id: number) => void) | null
 }))
 
 vi.mock('electron', () => {
@@ -31,7 +33,10 @@ vi.mock('electron', () => {
   }
   class BrowserWindow {
     webContents = {
-      send: (_channel: string, id: number, command: CaptureCommand) => queueMicrotask(() => page.reply?.(id, answer(command))),
+      send: (_channel: string, id: number, command: CaptureCommand) => {
+        if (command.type === 'grab') page.forge?.(id)
+        queueMicrotask(() => page.reply?.(id, answer(command), this.webContents))
+      },
       on: (event: string, listener: (event: unknown, details: { reason: string }) => void) => {
         if (event !== 'render-process-gone') return
         page.crash = () => {
@@ -59,7 +64,7 @@ vi.mock('electron', () => {
     BrowserWindow,
     ipcMain: {
       on: (_channel: string, listener: (event: unknown, id: number, reply: CaptureReply) => void) => {
-        page.reply = (id, reply) => listener({}, id, reply)
+        page.reply = (id, reply, sender) => listener({ sender }, id, reply)
       }
     },
     desktopCapturer: {
@@ -98,5 +103,18 @@ describe('CaptureService', () => {
     expect(await capture.grab(1, whole)).toHaveLength(1)
     expect(page.windows).toBe(before + 1)
     expect(logs.join(' | ')).toContain('the capture page crashed (crashed)')
+  })
+
+  it('takes replies only from the capture page, not from other windows with the same preload', async () => {
+    const capture = new CaptureService('preload.js', 'renderer')
+    capture.demand('augments', { displays: [1], fps: 2 })
+    const forged = { ok: true, frames: [{ width: 9, height: 9, data: new Uint8Array(324) }] }
+    page.forge = (id) => page.reply!(id, forged, { from: 'the main window' })
+    try {
+      const frames = await capture.grab(1, whole)
+      expect(frames?.[0].width).toBe(1)
+    } finally {
+      page.forge = null
+    }
   })
 })
