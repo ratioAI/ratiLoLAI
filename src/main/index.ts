@@ -25,7 +25,7 @@ import type {
 import { toEncounter } from '@shared/encounters'
 import { buildStatsPack, parseStatsPack, statsPackFileName } from '@shared/statsPack'
 import { recapView } from '@shared/recap'
-import { GAME_MODES, PLATFORMS, QUEUE_IDS } from '@shared/types'
+import { GAME_MODES, isPlatform, QUEUE_IDS } from '@shared/types'
 import { buildChampionView, buildTierList } from '@shared/analysis'
 import { Crawler } from './crawler/crawler'
 import { StatsStore } from './crawler/statsStore'
@@ -945,9 +945,9 @@ const lcu = new LcuManager({
   }
 })
 
-function assertPlatform(platform: string): Platform {
-  if (!(platform in PLATFORMS)) throw new Error(`Unknown region: ${platform}`)
-  return platform as Platform
+function assertPlatform(platform: unknown): Platform {
+  if (!isPlatform(platform)) throw new Error(`Unknown region: ${String(platform).slice(0, 40)}`)
+  return platform
 }
 
 // --- IPC ---

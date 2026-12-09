@@ -68,6 +68,11 @@ export const PLATFORMS = {
 export type Platform = keyof typeof PLATFORMS
 export type Regional = (typeof PLATFORMS)[Platform]['regional']
 
+/** Own keys only: `in` would also accept inherited names like "constructor". */
+export function isPlatform(value: unknown): value is Platform {
+  return typeof value === 'string' && Object.hasOwn(PLATFORMS, value)
+}
+
 export type Tier = 'S+' | 'S' | 'A' | 'B' | 'C' | 'D'
 export type SeedTier = 'CHALLENGER' | 'GRANDMASTER' | 'MASTER'
 

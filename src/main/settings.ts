@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { safeStorage } from 'electron'
-import type { EditableSettings, Settings } from '@shared/types'
+import { isPlatform, type EditableSettings, type Settings } from '@shared/types'
 import { DEFAULT_RECORDER, mergeRecorderSettings } from '@shared/recorder'
 import { DISCORD_UPLOAD_MB } from '@shared/discordPayload'
 
@@ -76,6 +76,37 @@ export const DEFAULT_SETTINGS: EditableSettings = {
   recorder: DEFAULT_RECORDER
 }
 
+/** Data Dragon locales such as "en_US". The language also becomes part of a cache file name. */
+const LOCALE = /^[a-z]{2}_[A-Z]{2}$/
+const MAX_PATH_LENGTH = 1024
+const SETTING_BLOCKS = ['crawler', 'overlay', 'ui', 'minimap', 'client', 'discord', 'recorder'] as const
+
+/**
+ * A settings change from the window, reduced to what the window may change. The API key and the
+ * webhook have their own checked calls, and the region becomes the host the API key is sent to.
+ */
+function checkedPatch(patch: Partial<EditableSettings>): Partial<EditableSettings> {
+  const checked: Partial<EditableSettings> = {}
+  if (patch.platform !== undefined) {
+    if (!isPlatform(patch.platform)) throw new Error(`Unknown region: ${String(patch.platform).slice(0, 40)}`)
+    checked.platform = patch.platform
+  }
+  if (patch.language !== undefined) {
+    if (typeof patch.language !== 'string' || !LOCALE.test(patch.language)) throw new Error(`Unknown language: ${String(patch.language).slice(0, 40)}`)
+    checked.language = patch.language
+  }
+  if (typeof patch.leaguePath === 'string' && patch.leaguePath.length <= MAX_PATH_LENGTH) checked.leaguePath = patch.leaguePath
+  for (const block of SETTING_BLOCKS) {
+    const value = patch[block]
+    if (value && typeof value === 'object' && !Array.isArray(value)) Object.assign(checked, { [block]: value })
+  }
+  if (checked.crawler && 'extraPlatforms' in checked.crawler) {
+    const extra: unknown = checked.crawler.extraPlatforms
+    checked.crawler = { ...checked.crawler, extraPlatforms: Array.isArray(extra) ? extra.filter(isPlatform) : [] }
+  }
+  return checked
+}
+
 /**
  * Small JSON settings store. The Riot API key is encrypted with Electron's safeStorage
  * (DPAPI on Windows, Keychain on macOS) and never sent to the renderer.
@@ -124,7 +155,8 @@ export class SettingsStore {
     return { ...rest, hasApiKey: !!(apiKeyEnc || apiKeyPlain), hasDiscordWebhook: !!(discordWebhookEnc || discordWebhookPlain) }
   }
 
-  update(patch: Partial<EditableSettings>): Settings {
+  update(change: Partial<EditableSettings>): Settings {
+    const patch = checkedPatch(change)
     this.data = {
       ...this.data,
       ...patch,
